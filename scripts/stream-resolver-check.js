@@ -49,6 +49,9 @@ function resolverFor(channels) {
   assert.equal(currentMap.dazn, 'dazn-id'); assert.equal(currentMap.skyde, 'de-id');
   assert.equal(currentMap.skyeventit, 'event-a'); assert.equal(currentMap.skyeventit2, 'event-b');
   assert.equal(currentMap.skyit, 'it-id'); assert.equal(currentMap.uhd, undefined);
+  const newNames=resolverFor([{id:'new-dazn',channelname:'DZNf1'},{id:'new-de',channelname:'DEUF1'},{id:'new-es',channelname:'ESPF1'},{id:'new-it',channelname:'ITAF1'}]);
+  const newMap=(await newNames.resolver.embdlolPublicChannels()).channels;
+  assert.equal(newMap.dazn,'new-dazn');assert.equal(newMap.german,'new-de');assert.equal(newMap.spanish,'new-es');assert.equal(newMap.italian,'new-it');
   const currentSources = await current.resolver.listSources();
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit').resolvedUrl, 'https://realembeds.xyz/embed/event-a');
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').resolvedUrl, 'https://realembeds.xyz/embed/event-b');

@@ -117,6 +117,11 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const renamed = parseEmb({channels:['506F1','UHDF1','ATVF1','F1DE','SkyF1SD'].map((channelname,i)=>({channelname,id:`renamed-${i}`}))});
   assert.deepEqual(renamed.map(x=>x.label), ['Fox Sports 506','F1 UHD','Apple TV','Sky F1 · DE','Sky Sports F1']);
   assert.deepEqual(renamed.map(x=>x.tab), ['en','en','en','other','en']);
+  const freshNames=['SkyF1','506F1','ATVF1','DZNf1','UHDF1','DEUF1','ESPF1','ITAF1'];
+  const freshEmb=parseEmb({channels:freshNames.map((channelname,i)=>({channelname,id:`current-${i}`}))});
+  assert.deepEqual(freshEmb.map(x=>x.label),['Sky Sports F1','Fox Sports 506','Apple TV','DAZN F1','F1 UHD','F1 · German','F1 · Spanish','F1 · Italian']);
+  assert.deepEqual(freshEmb.map(x=>x.tab),['en','en','en','other','en','other','other','other']);
+  assert.deepEqual(freshEmb.map(x=>x.url),freshNames.map((_,i)=>`https://realembeds.xyz/embed/current-${i}`));
   const sdOnly = parseEmb({channels:[{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(sdOnly.length,1); assert.equal(sdOnly[0].quality,'SD');
   const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].sdUrl,'https://realembeds.xyz/embed/sd');
   const skyEvents = parseEmb({channels:[{channelname:'skyeventit',id:'event-a'},{channelname:'skyeventit2',id:'event-b'}]});
