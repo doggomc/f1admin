@@ -20,7 +20,7 @@ const { filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLa
   assert.deepEqual(parseRacingLap({api:'racinglap',version:1,events:[]},now),[]);
   assert.throws(()=>parseRacingLap({events:[]},now));
   let used=[];const raceResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?racing:{events:[],streams:[],channels:[]})}}});
-  let listed=await raceResolver.list();assert.equal(used.length,9);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
+  let listed=await raceResolver.list();assert.equal(used.length,10);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
   used=[];const legacyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{}:url.includes('weelo.live/players/events')?{events:[{series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'F1 TV',stream:'abcdef',lang:'en'}]}]}:{})}}});
   listed=await legacyResolver.list();assert(used.some(x=>x.includes('weelo.live/players/events')));assert.equal(listed.providers.find(x=>x.provider==='weelo').fallback,true);assert(listed.streams.some(x=>x.provider==='weelo'&&x.label==='F1 TV'));
   used=[];const emptyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{api:'racinglap',version:1,events:[]}:{})}}});
@@ -108,28 +108,28 @@ const { filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLa
   assert.deepEqual(newEmb.map(x=>x.label), ['Sky Sports F1','Apple TV','DAZN F1','Sky F1 · DE','Sky F1 · IT','Sky F1 UHD']);
   assert.deepEqual(newEmb.map(x=>x.tab), ['en','en','other','other','other','en']);
   const uk = parseEmb({channels:[{channelname:'skyf1uk',id:'current-uk'}]});
-  assert.equal(uk.length,1); assert.equal(uk[0].label,'Sky Sports F1'); assert.equal(uk[0].tab,'en'); assert.equal(uk[0].url,'https://embdlol.st/embed/current-uk');
+  assert.equal(uk.length,1); assert.equal(uk[0].label,'Sky Sports F1'); assert.equal(uk[0].tab,'en'); assert.equal(uk[0].url,'https://realembeds.xyz/embed/current-uk');
   // Captured current provider naming: keep each ID separate and never invent a broadcaster.
   const liveNames = ['SkyF1','skyf1de','daznf1','f1uhd','f1atv','f1506'];
   const currentLive = parseEmb({channels:liveNames.map((channelname,i)=>({channelname,id:`live-${i}`}))});
   assert.deepEqual(currentLive.map(e=>e.label), ['Sky Sports F1','Sky F1 · DE','DAZN F1','F1 UHD','Apple TV','Fox Sports 506']);
-  assert.deepEqual(currentLive.map(e=>e.url), liveNames.map((_,i)=>`https://embdlol.st/embed/live-${i}`));
+  assert.deepEqual(currentLive.map(e=>e.url), liveNames.map((_,i)=>`https://realembeds.xyz/embed/live-${i}`));
   const renamed = parseEmb({channels:['506F1','UHDF1','ATVF1','F1DE','SkyF1SD'].map((channelname,i)=>({channelname,id:`renamed-${i}`}))});
   assert.deepEqual(renamed.map(x=>x.label), ['Fox Sports 506','F1 UHD','Apple TV','Sky F1 · DE','Sky Sports F1']);
   assert.deepEqual(renamed.map(x=>x.tab), ['en','en','en','other','en']);
   const sdOnly = parseEmb({channels:[{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(sdOnly.length,1); assert.equal(sdOnly[0].quality,'SD');
-  const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].sdUrl,'https://embdlol.st/embed/sd');
+  const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].sdUrl,'https://realembeds.xyz/embed/sd');
   const skyEvents = parseEmb({channels:[{channelname:'skyeventit',id:'event-a'},{channelname:'skyeventit2',id:'event-b'}]});
   assert.deepEqual(skyEvents.map(x=>x.label), ['Sky Event IT','Sky Event IT 2']);
   assert.deepEqual(skyEvents.map(x=>x.tab), ['other','other']);
-  assert.deepEqual(skyEvents.map(x=>x.url), ['https://embdlol.st/embed/event-a','https://embdlol.st/embed/event-b']);
+  assert.deepEqual(skyEvents.map(x=>x.url), ['https://realembeds.xyz/embed/event-a','https://realembeds.xyz/embed/event-b']);
   const specialEmb = parseEmb({channels:['f1drivertracker','f1pitlane','f1lewis','f1kimi','f1mixedonboard','f1timingchannel','f1stroll'].map((channelname,i)=>({channelname,id:`special-${i}`}))});
   assert.deepEqual(specialEmb.map(e=>e.label), ['Driver Tracker','Pit Lane','Lewis Hamilton','Kimi Antonelli','Mixed Onboard','Data Channel','Lance Stroll']);
   assert.ok(specialEmb.every(e=>e.tab==='en'));
   assert.equal(parseEmb({channels:[{channelname:'skyf1_en',id:'../bad'}]}).length,0);
 
   let calls=0; const resolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{calls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{"events":[],"streams":[],"channels":[]}'}}});
-  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,9);
+  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,10);
   const wikiResolver=createAutoResolver({clock:()=>now*1000,fetcher:async()=>({ok:true,text:async()=>'{}'}),resolveDynamic:async path=>({url:path==='wikisport/1'?'https://siempreon.shop/fslivepro.php?stream=F81':''})});
   const wiki=await wikiResolver.list();assert.equal(wiki.streams.filter(x=>x.provider==='wikisport').length,1);assert.equal(wiki.streams.find(x=>x.provider==='wikisport').sourceId,'wikisport');
   assert.equal(filterDisabledAutoStreams(wiki.streams,{disabled:['wikisport']}).filter(x=>x.provider==='wikisport').length,0);
@@ -147,7 +147,7 @@ const { filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLa
   let t = 1000000, embState = 'success', requestCount = 0;
   const retained = createAutoResolver({ttl:600000,clock:()=>t,fetcher:async url=>{
     requestCount++;
-    if (String(url).includes('api.embdlol.st')) {
+    if ((/api\.(?:embdlol\.st|realembeds\.xyz)/.test(String(url)))) {
       if (embState === 'failure') throw Error('upstream unavailable');
       return {ok:true,text:async()=>JSON.stringify({channels:embState === 'success' ? [{channelname:'skyf1uk',id:'uk-123'}] : []})};
     }
@@ -167,11 +167,14 @@ const { filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLa
   // Explicit owner refresh bypasses cache; trusted replicas can adopt its result.
   let forceCalls=0, forceNow=5000000;
   const forced=createAutoResolver({clock:()=>forceNow,fetcher:async url=>{forceCalls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{}'}}});
-  const first=await forced.list(); await forced.list(); assert.equal(forceCalls,9);
-  forceNow++; const fresh=await forced.list({force:true}); assert.equal(forceCalls,18); assert.ok(fresh.updatedAt>first.updatedAt);
+  const first=await forced.list(); await forced.list(); assert.equal(forceCalls,10);
+  forceNow++; const fresh=await forced.list({force:true}); assert.equal(forceCalls,20); assert.ok(fresh.updatedAt>first.updatedAt);
   const replica=createAutoResolver({clock:()=>forceNow,fetcher:async()=>{throw Error('should not fetch')}});
   assert.equal(replica.adopt(fresh),true); assert.deepEqual(await replica.list(),fresh);
   assert.equal(replica.adopt({...fresh,updatedAt:forceNow-60001}),false);
   assert.equal(replica.adopt({...fresh,streams:[{id:'x',provider:'x',url:'javascript:alert(1)'}]}),false);
+  const attempted=[];
+  const migrated=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{attempted.push(String(url));if(String(url).includes('api.realembeds.xyz')) throw Error('unavailable'); return {ok:true,text:async()=>String(url).includes('api.embdlol.st')?JSON.stringify({channels:[{channelname:'SkyF1',id:'old-id'}]}):String(url).includes('racinglap.net')?JSON.stringify({api:'racinglap',version:1,events:[]}):'{}'};}});
+  const migratedResult=await migrated.list();assert(attempted.some(u=>u.includes('api.realembeds.xyz')) && attempted.some(u=>u.includes('api.embdlol.st')));assert.equal(migratedResult.streams.find(x=>x.provider==='embdlol').url,'https://realembeds.xyz/embed/old-id');
   console.log('Auto-Streams discovery, filtering, and cache checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

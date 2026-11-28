@@ -330,7 +330,7 @@ function nextConfigEvent(reader) {
             text: async () => '#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:3.840,\nhttps://p16-common-sign.tiktokcdn.com/tos-alisg-v-4896/seg1~tplv-tiktokx-origin.image?x-expires=1794150000\n'
           };
         }
-        if (String(url).includes('api.embdlol.st/struct')) {
+        if (String(url).includes('api.realembeds.xyz/struct')) {
           return {
             ok: true,
             status: 200,
@@ -453,7 +453,7 @@ function nextConfigEvent(reader) {
     check('embdlol-embed serves stripped ad-free player shell and resolves emb-stripped-* addresses',
       okEmbEmbed.response.status === 200 &&
       okEmbEmbed.response.headers.get('access-control-allow-origin') === '*' &&
-      okEmbEmbed.text.includes('https://api.embdlol.st/watch') &&
+      okEmbEmbed.text.includes('https://api.realembeds.xyz/watch') && okEmbEmbed.text.includes('https://api.embdlol.st/watch') &&
       okEmbEmbed.text.includes('freef1-audio') &&
       !okEmbEmbed.text.includes('llvpn.com') &&
       !okEmbEmbed.text.includes('rtmark.net') &&
@@ -552,12 +552,12 @@ function nextConfigEvent(reader) {
       badPpvSub.ok === false &&
       badPpvSub.status === 400);
     check('stream-resolver resolves hyphenated EMB F1 channels (Sky, ATV, UHD, DAZN, SkyIT, SkyDE) and drops 540p/MotoGP',
-      chipById.get('emb-fullhd1')?.current === 'https://embdlol.st/embed/01a1b624-6a06-75eb-8927-bcfc1c37791e' &&
-      chipById.get('emb-fullhd3')?.current === 'https://embdlol.st/embed/01a1b625-3629-7451-a024-99b4b0b14854' &&
-      chipById.get('emb-uhd')?.current === 'https://embdlol.st/embed/01a1b624-c0dd-7119-9596-76d79e8b5b9a' &&
-      chipById.get('emb-dazn')?.current === 'https://embdlol.st/embed/01a1b627-f5e0-71bd-bc45-f66b79cfeea5' &&
-      chipById.get('emb-skyit')?.current === 'https://embdlol.st/embed/01a1b628-a900-70e8-b24e-79cb9c2f8a99' &&
-      chipById.get('emb-skyde')?.current === 'https://embdlol.st/embed/01a1b62b-689c-768f-86c0-f804724b0497');
+      chipById.get('emb-fullhd1')?.current === 'https://realembeds.xyz/embed/01a1b624-6a06-75eb-8927-bcfc1c37791e' &&
+      chipById.get('emb-fullhd3')?.current === 'https://realembeds.xyz/embed/01a1b625-3629-7451-a024-99b4b0b14854' &&
+      chipById.get('emb-uhd')?.current === 'https://realembeds.xyz/embed/01a1b624-c0dd-7119-9596-76d79e8b5b9a' &&
+      chipById.get('emb-dazn')?.current === 'https://realembeds.xyz/embed/01a1b627-f5e0-71bd-bc45-f66b79cfeea5' &&
+      chipById.get('emb-skyit')?.current === 'https://realembeds.xyz/embed/01a1b628-a900-70e8-b24e-79cb9c2f8a99' &&
+      chipById.get('emb-skyde')?.current === 'https://realembeds.xyz/embed/01a1b62b-689c-768f-86c0-f804724b0497');
 
     const badOverride = await request('/admin/api/stream/override', {
       method: 'POST', headers: authHeaders, body: JSON.stringify({ url: 'http://insecure.example/video.mp4' })

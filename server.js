@@ -1166,7 +1166,7 @@ const EMBDLOL_EMBED_CSP = [
   "default-src 'self' https: blob: data:",
   "base-uri 'self'",
   "object-src 'none'",
-  `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://embdlol.st https://cdn.jsdelivr.net https://ssl.p.jwpcdn.com https://*.jwpcdn.com${PRODUCTION ? '' : ' http://ssl.p.jwpcdn.com'} blob:`,
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://realembeds.xyz https://embdlol.st https://cdn.jsdelivr.net https://ssl.p.jwpcdn.com https://*.jwpcdn.com${PRODUCTION ? '' : ' http://ssl.p.jwpcdn.com'} blob:`,
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",

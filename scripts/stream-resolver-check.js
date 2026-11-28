@@ -18,7 +18,7 @@ function resolverFor(channels) {
   const resolver = createStreamResolver({
     log: { warn() {} },
     fetchImpl: async url => {
-      if (!String(url).includes('api.embdlol.st/struct')) throw new Error('Unexpected upstream request');
+      if (!/api\.(?:embdlol\.st|realembeds\.xyz)\/struct/.test(String(url))) throw new Error('Unexpected upstream request');
       requests++;
       return { ok: true, status: 200, json: async () => ({ channels }) };
     }
@@ -50,20 +50,20 @@ function resolverFor(channels) {
   assert.equal(currentMap.skyeventit, 'event-a'); assert.equal(currentMap.skyeventit2, 'event-b');
   assert.equal(currentMap.skyit, 'it-id'); assert.equal(currentMap.uhd, undefined);
   const currentSources = await current.resolver.listSources();
-  assert.equal(currentSources.find(x => x.id === 'emb-skyeventit').resolvedUrl, 'https://embdlol.st/embed/event-a');
-  assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').resolvedUrl, 'https://embdlol.st/embed/event-b');
+  assert.equal(currentSources.find(x => x.id === 'emb-skyeventit').resolvedUrl, 'https://realembeds.xyz/embed/event-a');
+  assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').resolvedUrl, 'https://realembeds.xyz/embed/event-b');
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').tab, 'other');
   assert.equal(currentSources.find(x => x.id === 'emb-fullhd1').label, 'Sky Sports F1 (EMB)');
   assert.equal(currentSources.find(x => x.id === 'emb-fullhd3').label, 'Apple TV (EMB)');
   assert.equal(currentSources.find(x => x.id === 'emb-stripped-fullhd1').label, 'Sky Sports F1 (EMB Stripped)');
   const legacy = resolverFor([{id:'legacy',channelname:'f1fullhd1'}]);
   assert.equal((await legacy.resolver.listSources()).find(x => x.id === 'emb-fullhd1').label, 'Full HD 1 (EMB)');
-  assert.equal(await current.resolver.resolveUhdUrl(), 'https://embdlol.st/embed/uhd-id');
+  assert.equal(await current.resolver.resolveUhdUrl(), 'https://realembeds.xyz/embed/uhd-id');
   const liveUhd = { id: 'live-uhd', channelname: 'F1 - Brazil - Live - UHD' };
   const oldUhd = { id: 'old-uhd', channelname: 'F1 - Brazil - Saturday - UHD' };
   for (const entries of [[liveUhd, oldUhd], [oldUhd, liveUhd]]) {
     const { resolver } = resolverFor(entries);
-    assert.equal(await resolver.resolveUhdUrl(), 'https://embdlol.st/embed/live-uhd', '4K resolution must prefer the live feed');
+    assert.equal(await resolver.resolveUhdUrl(), 'https://realembeds.xyz/embed/live-uhd', '4K resolution must prefer the live feed');
   }
   const onlyRecording = resolverFor([recording]);
   assert.equal((await onlyRecording.resolver.embdlolPublicChannels()).channels.sky, 'recording-id', 'existing recording-only fallback remains available');

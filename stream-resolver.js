@@ -39,8 +39,9 @@ function packTextPayload(text, prevPack = null, { brotliQuality = 6, gzipLevel =
   return { text: str, raw, gzip, br, etag };
 }
 
-const EMBDLOL_STRUCT = 'https://api.embdlol.st/struct';
-const EMBDLOL_EMBED = 'https://embdlol.st/embed/';
+const EMBDLOL_STRUCT = 'https://api.realembeds.xyz/struct';
+const EMBDLOL_FALLBACK_STRUCT = 'https://api.embdlol.st/struct';
+const EMBDLOL_EMBED = 'https://realembeds.xyz/embed/';
 /* embdlol names its F1 channels per event: f1friuhd, f1mexicosatuhd, f1vegasuhd...  So the UHD
    channel is matched by shape, never by a fixed name — a fixed name is what made the 4K chip
    report "not upstream" while a 4K channel was sitting in the directory. */
@@ -528,10 +529,10 @@ function buildEmbdlolStrippedHtml(watchId) {
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
-    '<link rel="preconnect" href="https://api.embdlol.st" crossorigin>',
-    '<link rel="preconnect" href="https://embdlol.st" crossorigin>',
+    '<link rel="preconnect" href="https://api.realembeds.xyz" crossorigin>',
+    '<link rel="preconnect" href="https://realembeds.xyz" crossorigin>',
     '<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>',
-    `<script>window.__f1WatchReq=fetch("https://api.embdlol.st/watch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({watchId:${safeIdJson}})});</script>`,
+    
     '<title>FreeF1 Live Feed</title>',
     '<style>',
     'html,body,#player{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden}',
@@ -539,7 +540,7 @@ function buildEmbdlolStrippedHtml(watchId) {
     '</style>',
     '</head><body>',
     '<div id="player"></div><div id="err"></div>',
-    '<script src="https://embdlol.st/jwplayer.js"></script>',
+    `<script src="https://realembeds.xyz/jwplayer.js" onerror="this.onerror=null;this.src='https://embdlol.st/jwplayer.js'"></script>`,
     '<script src="https://cdn.jsdelivr.net/npm/swarmcloud-jwplayer-hlsjs@0.1.3/dist/jwplayer.hlsjs.min.js"></script>',
     '<script src="https://cdn.jsdelivr.net/npm/@swarmcloud/hls@2.18.0/hls.min.js"></script>',
     '<script>(function(){',
@@ -551,9 +552,7 @@ function buildEmbdlolStrippedHtml(watchId) {
     'function applyMute(m){startMuted=Boolean(m);try{if(pInstance&&typeof pInstance.setMute==="function")pInstance.setMute(startMuted);}catch(_){}document.querySelectorAll("video").forEach(function(v){v.muted=startMuted;});}',
     'window.addEventListener("message",function(ev){try{var d=typeof ev.data==="string"?JSON.parse(ev.data):ev.data;if(!d)return;if(d.type==="freef1-audio"){applyMute(Boolean(d.muted));}else if(d.source==="pitsport-host"&&d.command==="tile"){applyMute(d.tile==="side");}}catch(_){}});',
     '(async function(){try{',
-    `var res=await (window.__f1WatchReq||fetch("https://api.embdlol.st/watch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({watchId:${safeIdJson}})}));`,
-    'if(!res.ok)throw new Error("Upstream feed returned "+res.status);',
-    'var data=await res.json();',
+    `var data=null;for(var api of ["https://api.realembeds.xyz/watch","https://api.embdlol.st/watch"]){try{var res=await fetch(api,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({watchId:${safeIdJson}})});if(res.ok){var candidate=await res.json();if(candidate&&candidate.url){data=candidate;break;}}}catch(_){}}`,
     'if(!data||!data.url)throw new Error("Channel is currently offline");',
     'if(typeof window.jwplayer!=="function")throw new Error("Player library unavailable");',
     'window.jwplayer.key="uoW6qHjBL3KNudxKVnwa3rt5LlTakbko9e6aQ6VUyKQ=";',
@@ -771,6 +770,24 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
     }
   }
 
+  async function embCatalogue() {
+    let primary;
+    try {
+      const response = await fetchWithTimeout(EMBDLOL_STRUCT, {headers:{Accept:'application/json'}});
+      if (!response.ok) throw Error(`struct responded ${response.status}`);
+      primary = await response.json();
+      if (!Array.isArray(primary?.channels)) throw Error('Invalid EMB catalogue');
+      if (primary.channels.length) return primary;
+    } catch (_) { primary = null; }
+    try {
+      const response = await fetchWithTimeout(EMBDLOL_FALLBACK_STRUCT, {headers:{Accept:'application/json'}});
+      if (!response.ok) throw Error(`fallback responded ${response.status}`);
+      const fallback = await response.json();
+      if (!Array.isArray(fallback?.channels)) throw Error('Invalid EMB fallback');
+      return fallback.channels.length || !primary ? fallback : primary;
+    } catch (error) { if (primary) return primary; throw error; }
+  }
+
   /* ── 4K ─────────────────────────────────────────────────────────────── */
   async function resolveUhdUrl() {
     const pinned = override();
@@ -783,9 +800,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const response = await fetchWithTimeout(EMBDLOL_STRUCT);
-        if (!response.ok) throw new Error(`struct responded ${response.status}`);
-        const json = await response.json();
+        const json = await embCatalogue();
         const uhdChannels = (Array.isArray(json?.channels) ? json.channels : []).filter(entry => entry?.id && isUhdChannel(entry.channelname));
         const channel = uhdChannels.find(entry => !isEmbdlolRecording(entry.channelname)) || uhdChannels[0];
         if (channel?.id) {
@@ -912,9 +927,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
   async function embdlolChannels() {
     if (catalogueAt && Date.now() - catalogueAt < CHANNEL_REFRESH_MS) return catalogueChannels;
     try {
-      const response = await fetchWithTimeout(EMBDLOL_STRUCT, { headers: { Accept: 'application/json' } });
-      if (!response.ok) throw new Error(`struct responded ${response.status}`);
-      const json = await response.json();
+      const json = await embCatalogue();
       const rows = Array.isArray(json?.channels) ? json.channels : [];
       /* The directory answers {"code":200,"channels":[]} when it has withdrawn its feeds, and it has
          done that for hours. An empty answer is therefore not news: it must not replace the last good

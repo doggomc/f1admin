@@ -10,7 +10,7 @@ const PROVIDERS = {
   timstreams: 'https://tim-streams.com/api/channels',
   zlive: 'https://zlive.st/embed/manifest.json',
   cdnlive: 'https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free',
-  embdlol: 'https://api.embdlol.st/struct',
+  embdlol: 'https://api.realembeds.xyz/struct',
 };
 const isF1 = value => /(?:\bf\s*1\b|\bformula\s*1\b|\bskyf1\b)/i.test(String(value || ''));
 const isLowQuality = value => /(?:^|[^a-z0-9])(?:360|480|540)p(?:$|[^a-z0-9])|(?:^|[^a-z0-9])sd(?:$|[^a-z0-9])/i.test(String(value || '').replace(/_/g, ' '));
@@ -215,13 +215,13 @@ function parseEmb(data) {
     const name=String(c?.channelname || c?.name || '').trim();
     const flat=name.toLowerCase().replace(/[\s_-]+/g, '');
     if (flat === 'skyf1sd') {
-      if (!skyHd) { const entry=makeEntry('embdlol','Sky Sports F1',`https://embdlol.st/embed/${encodeURIComponent(c.id)}`,'en','SD',{quality:'SD'}); if (entry) result.push(entry); }
+      if (!skyHd) { const entry=makeEntry('embdlol','Sky Sports F1',`https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`,'en','SD',{quality:'SD'}); if (entry) result.push(entry); }
       continue;
     }
     const alias=aliases[flat];
     if ((!alias && !/^f1(?:[\s_-]|[a-z0-9])/i.test(name)) || isLowQuality(name) || /(?:360|480|540)p|\b(?:replay|recording)\b/i.test(name) || !/^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || ''))) continue;
     const other = /spanish|italian|german|(?:esp|ita|deu|skyit|skyde)$/i.test(name);
-    const entry=makeEntry('embdlol', alias?.[0] || name, `https://embdlol.st/embed/${encodeURIComponent(c.id)}`, alias?.[1] || (other ? 'other' : 'en'), 'EMB', c === skyHd && skySd ? {sdUrl:`https://embdlol.st/embed/${encodeURIComponent(skySd.id)}`} : {});
+    const entry=makeEntry('embdlol', alias?.[0] || name, `https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`, alias?.[1] || (other ? 'other' : 'en'), 'EMB', c === skyHd && skySd ? {sdUrl:`https://realembeds.xyz/embed/${encodeURIComponent(skySd.id)}`} : {});
     if(entry)result.push(entry);
   }
   return result;
@@ -288,7 +288,12 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
             try { return {provider,ok:true,entries:parseRacingLap(await get(url,4000),now)}; }
             catch { const legacy=await get('https://weelo.live/players/events.json',4000); if (!Array.isArray(legacy?.events)) throw Error('Invalid legacy catalogue'); return {provider,ok:true,entries:parseWeelo(legacy,now),fallback:true}; }
           }
-          const data=await get(url);
+          let data;
+          if (provider === 'embdlol') {
+            try { data=await get(url); if (!Array.isArray(data?.channels)) throw Error('Invalid EMB catalogue'); }
+            catch { data=await get('https://api.embdlol.st/struct'); if (!Array.isArray(data?.channels)) throw Error('Invalid EMB fallback catalogue'); }
+            if (!data.channels.length) { try { const fallback=await get('https://api.embdlol.st/struct'); if (Array.isArray(fallback?.channels) && fallback.channels.length) data=fallback; } catch (_) {} }
+          } else data=await get(url);
           const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport})[provider](data,now);
           return {provider, ok:true, entries};
         } catch {
