@@ -265,6 +265,16 @@ function nextConfigEvent(reader) {
     check('catalogue can remove custom sources and restore defaults', clearCatalogue.response.status === 200 && !clearCatalogue.body.sources.custom.length && clearCatalogue.body.sourceList.some(x => x.id === 'emb-fullhd1'));
     await readNextConfigEvent();
 
+    const autoKey='auto-0123456789abcdef0123456789abcdef';
+    const badAuto = await request('/admin/api/stream/auto-controls', {method:'POST',headers:authHeaders,body:JSON.stringify({disabled:['bad']})});
+    const saveAuto = await request('/admin/api/stream/auto-controls', {method:'POST',headers:authHeaders,body:JSON.stringify({disabled:[autoKey]})});
+    const autoConfig = await request('/api/site/config');
+    await readNextConfigEvent();
+    const rejectManual = await request('/admin/api/stream/auto', {method:'POST',headers:authHeaders,body:JSON.stringify({enabled:false})});
+    check('automatic feeds are the sole mode and individual settings are saved and published', badAuto.response.status === 400 && saveAuto.response.status === 200 && saveAuto.body.sources.autoDisabled.includes(autoKey) && autoConfig.body.sources.autoStreams === true && autoConfig.body.sources.autoDisabled.includes(autoKey) && rejectManual.response.status === 400);
+    await request('/admin/api/stream/auto-controls', {method:'POST',headers:authHeaders,body:JSON.stringify({disabled:[]})});
+    await readNextConfigEvent();
+
     const invalidSource = await request('/admin/api/stream/sources', {
       method: 'POST', headers: authHeaders, body: JSON.stringify({ disabled: ['sky-uk-2'] })
     });

@@ -34,7 +34,7 @@ const HQ_TARGETS = CONTROL_ROLE === 'headquarters' ? require('./headquarters').r
 const HQ_PUSH_TARGETS = CONTROL_ROLE === 'headquarters' ? require('./headquarters').readPushTargets(process.env.HQ_PUSH_TARGETS, process.env.NODE_ENV === 'test') : [];
 const HQ_PUSH_SECRET = String(process.env.HQ_PUSH_SECRET || '');
 const HQ_URL = String(process.env.HQ_URL || '').trim().replace(/\/+$/, '');
-const FORWARDABLE_ADMIN_PATHS = new Set(['/pages','/maintenance','/stream/window','/stream/override','/stream/stop','/stream/normal','/stream/auto','/stream/auto-test','/stream/relays','/stream/sources','/stream/catalogue','/stream/sources/bulk','/stream/chip','/reset-all']);
+const FORWARDABLE_ADMIN_PATHS = new Set(['/pages','/maintenance','/stream/window','/stream/override','/stream/stop','/stream/normal','/stream/auto','/stream/auto-test','/stream/auto-controls','/stream/relays','/stream/sources','/stream/catalogue','/stream/sources/bulk','/stream/chip','/reset-all']);
 let lastPushResults = null;
 let replicaSyncTail = Promise.resolve();
 let lastSharedSync = null;
@@ -180,7 +180,7 @@ const DEFAULT_MAINTENANCE = Object.freeze({
 const state = {
   maintenance: { ...DEFAULT_MAINTENANCE },
   pages: { disabled: [], updatedAt: null },
-  sources: { disabled: [], removed: [], overrides: {}, custom: [], order: [], updatedAt: null },
+  sources: { autoStreams:true, autoDisabled:[], disabled: [], removed: [], overrides: {}, custom: [], order: [], updatedAt: null },
   streamOverride: { active: false, input: null, url: null, type: null, startedAt: null, updatedAt: null },
   streamWindow: { active: false, reason: '', startedAt: null, updatedAt: null },
   experimental: { enabled: true },
@@ -288,7 +288,7 @@ function normalizeSources(raw = {}, { migrateWiki = false } = {}) {
     if (removed.includes('wikisport')) removed.push(...additions);
   }
   const order = Array.isArray(raw.order) ? raw.order.map(String).filter(id => ids.has(id)) : [];
-  return { wikiSplitVersion: 1, autoStreams: raw.autoStreams === true, relaysDisabled: raw.relaysDisabled === true, disabled: [...new Set(disabled)], removed: [...new Set(removed)], overrides: normalizeOverrides(raw.overrides), custom, order: [...new Set(order)], updatedAt: Number(raw.updatedAt) || null };
+  return { wikiSplitVersion: 1, autoStreams: true, autoDisabled: [...new Set((Array.isArray(raw.autoDisabled) ? raw.autoDisabled : []).filter(id => typeof id === 'string' && /^auto-[a-f0-9]{32}$/.test(id)))].slice(0,500), relaysDisabled: raw.relaysDisabled === true, disabled: [...new Set(disabled)], removed: [...new Set(removed)], overrides: normalizeOverrides(raw.overrides), custom, order: [...new Set(order)], updatedAt: Number(raw.updatedAt) || null };
 }
 
 function normalizePages(raw = {}) {
@@ -1617,6 +1617,16 @@ app.post('/admin/api/stream/auto-test', async (_req, res) => {
     res.json({providers:result.providers,streams:result.streams.map(item=>({...item,disabledBySettings:!allowedIds.has(item.id)})),checkedAt:result.updatedAt,refreshed:true,refreshDelivery:delivery,refreshTargetsRequired:CONTROL_ROLE === 'headquarters'});
   } catch { res.status(503).json({error:'Could not refresh Auto-Streams.'}); }
 });
+// Save individual discovered-feed visibility independently of legacy manual IDs.
+app.post('/admin/api/stream/auto-controls', async (req, res) => {
+  await stateReady;
+  const disabled=req.body?.disabled;
+  if (!Array.isArray(disabled) || disabled.length>500 || disabled.some(id=>typeof id!=='string' || !/^auto-[a-f0-9]{32}$/.test(id))) return res.status(400).json({error:'Invalid Auto-Streams settings.'});
+  state.sources=normalizeSources({...state.sources,autoDisabled:disabled,updatedAt:Date.now()});
+  const persisted=await persistState();
+  if (persisted.error) return res.status(503).json({error:persisted.error});
+  res.json({success:true,sources:adminSourcesState(),...persisted});
+});
 app.get('/admin/api/stream/auto-test', async (_req, res) => {
   setNoStore(res);
   try {
@@ -1813,8 +1823,8 @@ app.post('/admin/api/stream/normal', async (_req, res) => {
 
 app.post('/admin/api/stream/auto', async (req, res) => {
   await stateReady;
-  if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean.' });
-  state.sources = normalizeSources({ ...state.sources, autoStreams: req.body.enabled, updatedAt: Date.now() });
+  if (req.body?.enabled !== true) return res.status(400).json({ error: 'Manual streams have been retired; Auto-Streams is always enabled.' });
+  state.sources = normalizeSources({ ...state.sources, autoStreams: true, updatedAt: Date.now() });
   const persisted = await persistState();
   if (persisted.error) return res.status(503).json({ error: persisted.error });
   res.json({ success: true, sources: adminSourcesState(), ...persisted });
@@ -1863,7 +1873,7 @@ app.post('/admin/api/stream/catalogue', async (req, res) => {
   for (const [id, entry] of Object.entries(body.overrides)) {
     if (!FEED_SOURCE_IDS.has(id) || !entry || typeof entry !== 'object' || (entry.url && (!httpsUrl(entry.url) || String(entry.url).length > 500))) return res.status(400).json({ error: 'Custom links must be full HTTPS addresses.' });
   }
-  state.sources = normalizeSources({ ...body, autoStreams: state.sources.autoStreams, relaysDisabled: state.sources.relaysDisabled, updatedAt: Date.now() });
+  state.sources = normalizeSources({ ...body, autoDisabled: state.sources.autoDisabled, relaysDisabled: state.sources.relaysDisabled, updatedAt: Date.now() });
   const persisted = await persistState();
   if (persisted.error) return res.status(503).json({ error: persisted.error });
   res.json({ success: true, sources: adminSourcesState(), sourceList: adminSourceList(), ...persisted });

@@ -834,6 +834,7 @@ async function loadConfig({ silent = false } = {}) {
   removedDraft = new Set((config.sources.removed || []).map(String));
   customDraft = {};
   renderConfig();
+  if (!silent) { detectedDraft = new Set(config.sources.autoDisabled || []); void loadDetectedStreams(false); }
   if (silent) return;
   return payload;
 }
@@ -985,6 +986,46 @@ $('forceLiveForm').addEventListener('submit', (event) => {
 
 $('disableForceLive').addEventListener('click', () => {
   saveForceLive(false);
+});
+
+let detectedDraft = new Set();
+let detectedRows = [];
+function renderDetectedStreams() {
+  const list=$('detectedStreams'); list.replaceChildren();
+  if (!detectedRows.length) { list.textContent='No streams detected right now. Use Refresh to check providers again.'; return; }
+  for (const item of detectedRows) {
+    if (!/^auto-[a-f0-9]{32}$/.test(item.controlKey || '')) continue;
+    const row=document.createElement('div'); row.className='detected-stream-row';
+    const info=document.createElement('div'); info.className='detected-stream-info';
+    const title=document.createElement('strong'); title.textContent=item.label || 'Stream';
+    const meta=document.createElement('small'); meta.textContent=`${item.provider || 'Provider'}${item.tag ? ` · ${item.tag}` : ''}${['cdnlive','wikisport','westream','hakunamatata','ehgembxe'].includes(item.provider) ? ' · Backup' : ''}`;
+    const url=document.createElement('code'); url.textContent=item.url || 'No URL';
+    info.append(title,meta,url);
+    const label=document.createElement('label'); label.className='detected-stream-toggle';
+    const checkbox=document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=!detectedDraft.has(item.controlKey); checkbox.setAttribute('aria-label',`Show ${item.label || 'stream'} from ${item.provider || 'provider'}`);
+    const text=document.createElement('span'); text.textContent=checkbox.checked?'Visible':'Hidden';
+    checkbox.addEventListener('change',()=>{ if(checkbox.checked) detectedDraft.delete(item.controlKey); else detectedDraft.add(item.controlKey); text.textContent=checkbox.checked?'Visible':'Hidden'; setStatusLine('detectedStatus','Changes are a draft. Save stream settings to publish.'); });
+    label.append(checkbox,text); row.append(info,label); list.append(row);
+  }
+}
+async function loadDetectedStreams(refresh) {
+  const button=$('refreshDetectedStreams'); button.disabled=true;
+  setStatusLine('detectedStatus','Checking providers…');
+  try {
+    const data=await api('/stream/auto-test',refresh ? {method:'POST'} : {cache:'no-store'});
+    detectedRows=Array.isArray(data.streams)?data.streams:[];
+    renderDetectedStreams();
+    const missed=(data.refreshDelivery||[]).filter(item=>!item.delivered);
+    setStatusLine('detectedStatus', `${detectedRows.length} detected · ${new Date(data.checkedAt || Date.now()).toLocaleString()}${missed.length ? ` · Refresh failed to reach ${missed.map(x=>x.name).join(', ')}` : ''}. Playback not verified.`,missed.length?'error':'');
+  } catch(error) { setStatusLine('detectedStatus',error.message || 'Discovery unavailable.','error'); }
+  finally { button.disabled=false; }
+}
+$('refreshDetectedStreams').addEventListener('click',()=>loadDetectedStreams(true));
+$('enableDetectedStreams').addEventListener('click',()=>{ for(const item of detectedRows) detectedDraft.delete(item.controlKey); renderDetectedStreams(); setStatusLine('detectedStatus','Detected streams enabled in draft. Save to publish.'); });
+$('saveDetectedStreams').addEventListener('click',async()=>{
+  const button=$('saveDetectedStreams');button.disabled=true;
+  try { const result=await api('/stream/auto-controls',{method:'POST',body:JSON.stringify({disabled:[...detectedDraft]})});config.sources=result.sources;detectedDraft=new Set(config.sources.autoDisabled||[]);renderDetectedStreams();acceptWrite(result,'Auto-Streams settings saved.','detectedStatus'); }
+  catch(error){setStatusLine('detectedStatus',error.message,'error');} finally{button.disabled=false;}
 });
 
 function renderAutoStreams() {

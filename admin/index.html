@@ -180,24 +180,24 @@
             <div class="card-head">
               <div>
                 <span class="card-kicker">Player feeds</span>
-                <h2 id="sourcesHeading">Source manager</h2>
+                <h2 id="sourcesHeading">Auto-Streams manager</h2>
               </div>
-              <button class="btn btn-sm" id="refreshLinks" type="button">Refresh live links</button>
+              <button class="btn btn-sm" id="refreshDetectedStreams" type="button">Refresh detected streams</button>
             </div>
-            <p class="section-note">Add your own HTTPS feeds, edit names and links, reorder or remove sources, and choose what viewers see. Changes remain a draft until you save. Broadcasts and special feeds appear in separate cockpit groups.</p>
-            <div class="auto-stream-control">
-              <div><strong>Auto-Streams</strong><p id="autoStreamsDetail">Manual sources are active.</p></div>
-              <button class="btn" id="autoStreamsToggle" type="button" aria-pressed="false">Enable Auto-Streams</button>
-            </div>
-            <div class="auto-test-panel">
-              <div class="auto-test-top"><div><strong>Test Auto-Streams</strong><p>Refresh the provider list now without changing settings or the race-weekend schedule.</p></div><button class="btn" id="testAutoStreams" type="button">Test Auto-Streams</button></div>
-              <p class="status-line" id="autoTestStatus" role="status" aria-live="polite"></p>
-              <div id="autoTestResults" hidden></div>
+            <p class="section-note">Choose which detected feeds viewers can see. Backups remain in the Backup streams group. Changes remain a draft until you save. Provider availability and names can change; a player URL does not guarantee playback.</p>
+            <p class="status-line" id="detectedStatus" role="status" aria-live="polite">Loading detected streams…</p>
+            <div id="detectedStreams" class="detected-streams" aria-live="polite"></div>
+            <div class="action-row"><button class="btn btn-primary" id="saveDetectedStreams" type="button">Save stream settings</button><button class="btn" id="enableDetectedStreams" type="button">Enable all detected</button></div>
+            <div hidden>
+            <button id="refreshLinks" type="button"></button>
+            <div class="auto-stream-control"><div><strong>Auto-Streams</strong><p id="autoStreamsDetail"></p></div><button id="autoStreamsToggle" type="button"></button></div>
+            <div class="auto-test-panel"><button id="testAutoStreams" type="button"></button><p id="autoTestStatus"></p><div id="autoTestResults"></div></div>
             </div>
             <div class="auto-stream-control">
               <div><strong>Stream relays</strong><p id="relayControlDetail">Stripped players and lightweight playlist/key relays are available.</p></div>
               <button class="btn" id="relayControlToggle" type="button" aria-pressed="false">Disable stream relays</button>
             </div>
+            <div hidden>
             <div class="source-overview" aria-label="Source overview">
               <div><strong id="sourceVisibleCount">0</strong><span>Visible</span></div>
               <div><strong id="sourceHiddenCount">0</strong><span>Hidden</span></div>
@@ -233,6 +233,7 @@
               <button class="btn btn-ghost" id="restoreSources" type="button">Restore removed defaults</button>
             </div>
             <p class="status-line" id="sourcesMessage" role="status"></p>
+            </div>
           </section>
 
         </div>

@@ -76,7 +76,8 @@ window.fetch = async (url, options = {}) => {
   const reply = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
   if (pathname.endsWith('/admin/api/status')) return reply({ authenticated: true, loginAt: Date.now() });
   if (pathname.endsWith('/admin/api/config')) return reply(structuredClone(snapshot));
-  if (pathname.endsWith('/admin/api/stream/auto-test')) return reply({simulated:true,checkedAt:Date.now(),providers:[{provider:'strmfree',ok:true,count:1}],streams:[{id:'auto-strmfree-1',label:'Sky Sports F1',provider:'strmfree',tag:'FHD',url:'https://strmfree.st/embed/racing/skyf11080p',disabledBySettings:false},{id:'auto-wiki-1',label:'Disabled backup',provider:'wikisport',tag:'Backup',url:'https://siempreon.shop/fslivepro.php?stream=F81',disabledBySettings:true},{id:'auto-bintv-1',label:'BinTV F1',provider:'bintv',url:'https://bintv-sources.pages.dev/?id=' + Buffer.from('https://ehgembxe.cfd/bintv/test-123').toString('base64url')},{id:'auto-bintv-bad',label:'Bad BinTV',provider:'bintv',url:'https://bintv-sources.pages.dev/?id=' + Buffer.from('https://evil.example/bintv/test').toString('base64url')},{id:'auto-bad',label:'Hostile',provider:'strmfree',url:'javascript:alert(1)'}]});
+  if (pathname.endsWith('/admin/api/stream/auto-test')) return reply({simulated:true,checkedAt:Date.now(),providers:[{provider:'strmfree',ok:true,count:1}],streams:[{id:'auto-strmfree-1',controlKey:'auto-0123456789abcdef0123456789abcdef',label:'Sky Sports F1',provider:'strmfree',tag:'FHD',url:'https://strmfree.st/embed/racing/skyf11080p',disabledBySettings:false},{id:'auto-wiki-1',controlKey:'auto-11111111111111111111111111111111',label:'Disabled backup',provider:'wikisport',tag:'Backup',url:'https://siempreon.shop/fslivepro.php?stream=F81',disabledBySettings:true},{id:'auto-bintv-1',label:'BinTV F1',provider:'bintv',url:'https://bintv-sources.pages.dev/?id=' + Buffer.from('https://ehgembxe.cfd/bintv/test-123').toString('base64url')},{id:'auto-bintv-bad',label:'Bad BinTV',provider:'bintv',url:'https://bintv-sources.pages.dev/?id=' + Buffer.from('https://evil.example/bintv/test').toString('base64url')},{id:'auto-bad',label:'Hostile',provider:'strmfree',url:'javascript:alert(1)'}]});
+  if (pathname.endsWith('/admin/api/stream/auto-controls')) { snapshot.sources.autoDisabled = calls.at(-1).body.disabled; writePayloads.push({endpoint:'auto-controls',body:calls.at(-1).body}); return reply({success:true,sources:snapshot.sources,durable:true,store:'upstash'}); }
   if (pathname.endsWith('/admin/api/viewer-peaks')) return reply({sites:[{site:'main',current:{total:3,unclassified:1,pages:{home:2}},peaks:[{kind:'site',key:'overall',peak:7},{kind:'page',key:'home',peak:5},{kind:'replay',key:'race',label:'Race',peak:2,at:'2026-01-01T00:00:00.000Z'}]},{site:'backup',current:{total:0,unclassified:0,pages:{}},peaks:[]}]});
   if (pathname.endsWith('/admin/api/pages')) {
     const body = calls.at(-1).body || {};
@@ -143,7 +144,7 @@ window.fetch = async (url, options = {}) => {
   const missing = [...new Set(references)].filter(id => !ids.has(id));
   check('every admin.js ID reference exists in index.html', missing.length === 0, missing.join(', '));
   check('authenticated dashboard opens and hides the login panel', $('dashboard').hidden === false && $('authScreen').hidden === true);
-  check('initialization makes only status and one config request', calls.length === 2 && calls[0].pathname.endsWith('/status') && calls[1].pathname.endsWith('/config'), JSON.stringify(calls.map(call => call.pathname)));
+  check('initialization loads config and the detected stream list once', calls.length === 3 && calls[0].pathname.endsWith('/status') && calls[1].pathname.endsWith('/config') && calls[2].pathname.endsWith('/auto-test'), JSON.stringify(calls.map(call => call.pathname)));
   check('removed feeds are absent from source controls', !html.includes('sky-uk-2') && !html.includes('sky-sports-f1') &&
     ![...$('sourceList').querySelectorAll('.source-id')].some(el => /sky-uk-2|sky-sports-f1/.test(el.textContent)));
   const skyRow = $('sourceList').querySelector('[data-source-id="sky-strmfree"]');
@@ -173,11 +174,15 @@ window.fetch = async (url, options = {}) => {
   check('editing and filtering preserve draft values without writes', $('sourceList').querySelector('.source-custom input').value === 'Draft name' && writePayloads.length === 0 && $('sourceResults').textContent.startsWith('2 of '));
   $('sourceSearch').value = '';
   $('sourceSearch').dispatchEvent(new window.Event('input', { bubbles: true }));
-  check('source instructions say to save draft switch changes', /Changes remain a draft until you save[\s\S]*Save source settings/i.test(html));
+  check('source instructions say to save draft switch changes', /Changes remain a draft until you save[\s\S]*Save stream settings/i.test(html));
   check('no visitor, analytics, SSE, or recurring API request is made', calls.every(call => !/visitor|analytics|events|status\?/.test(call.pathname)));
 
   await new Promise(resolve => setTimeout(resolve, 120));
-  check('idle dashboard does not poll or heartbeat', calls.length === 2, `${calls.length} request(s)`);
+  check('idle dashboard does not poll or heartbeat', calls.length === 3, `${calls.length} request(s)`);
+  check('Auto-Streams manager displays detected names and URLs while manual controls are hidden', $('detectedStreams').textContent.includes('Sky Sports F1') && $('detectedStreams').textContent.includes('https://strmfree.st/embed/racing/skyf11080p') && Boolean($('sourceList').closest('[hidden]')));
+  const autoSwitch=$('detectedStreams').querySelector('input'); autoSwitch.click(); $('saveDetectedStreams').click(); await new Promise(resolve => setTimeout(resolve,30));
+  check('individual detected stream switch saves its control key', snapshot.sources.autoDisabled?.includes('auto-0123456789abcdef0123456789abcdef'));
+  writePayloads.length = 0;
   $('loadViewerPeaks').click();
   await new Promise(resolve => setTimeout(resolve, 30));
   const audienceText = $('viewerPeaksResults').textContent;
