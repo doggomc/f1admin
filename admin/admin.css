@@ -1451,11 +1451,3 @@ button {
 .auto-test-list a { flex:none; color:#f5f5f5; text-decoration:underline; }
 @media(max-width:520px) { .auto-test-top { align-items:flex-start; flex-direction:column; } }
 
-.detected-streams { display:grid; gap:8px; margin:14px 0; }
-.detected-stream-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px; border:1px solid #ffffff24; border-radius:12px; background:#ffffff08; }
-.detected-stream-info { min-width:0; display:grid; gap:4px; }
-.detected-stream-info strong { color:#fff; }
-.detected-stream-info small { color:#bbb; }
-.detected-stream-info code { font-size:12px; color:#c9cbd1; overflow-wrap:anywhere; }
-.detected-stream-toggle { flex:none; display:flex; align-items:center; gap:7px; font-size:13px; color:#eee; cursor:pointer; }
-.detected-stream-toggle input { width:18px; height:18px; accent-color:#e4212b; }

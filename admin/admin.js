@@ -990,24 +990,72 @@ $('disableForceLive').addEventListener('click', () => {
 
 let detectedDraft = new Set();
 let detectedRows = [];
+let detectedFilter = 'all';
+const isDetectedBackup = item => ['cdnlive','wikisport','westream','hakunamatata','ehgembxe'].includes(item.provider);
 function renderDetectedStreams() {
+  const rows = detectedRows.filter(item => /^auto-[a-f0-9]{32}$/.test(item.controlKey || ''));
+  const enabled = item => !detectedDraft.has(item.controlKey);
+  const query = $('detectedSearch').value.trim().toLowerCase();
+  const groups = [
+    ['all','All',() => true], ['visible','Visible',enabled],
+    ['hidden','Hidden',item => !enabled(item)], ['backup','Backups',isDetectedBackup]
+  ];
+  const selected = groups.find(group => group[0] === detectedFilter)?.[2] || groups[0][2];
+  const visible = rows.filter(item => selected(item) && (!query || `${item.label || ''} ${item.provider || ''} ${item.tag || ''} ${item.url || ''}`.toLowerCase().includes(query)));
+  $('detectedVisibleCount').textContent = String(rows.filter(enabled).length);
+  $('detectedHiddenCount').textContent = String(rows.filter(item => !enabled(item)).length);
+  $('detectedTotalCount').textContent = String(rows.length);
+  $('detectedResults').textContent = `${visible.length} of ${rows.length} streams`;
+  const filters=$('detectedFilters'); filters.replaceChildren();
+  for (const [key,label,match] of groups) {
+    const chip=document.createElement('button'); chip.type='button';
+    chip.className=`filter-chip${detectedFilter === key ? ' is-active' : ''}`;
+    chip.setAttribute('aria-pressed',String(detectedFilter === key));
+    chip.append(document.createTextNode(`${label} `));
+    const count=document.createElement('em'); count.textContent=String(rows.filter(match).length); chip.append(count);
+    chip.addEventListener('click',()=>{ detectedFilter=key; renderDetectedStreams(); }); filters.append(chip);
+  }
   const list=$('detectedStreams'); list.replaceChildren();
-  if (!detectedRows.length) { list.textContent='No streams detected right now. Use Refresh to check providers again.'; return; }
-  for (const item of detectedRows) {
-    if (!/^auto-[a-f0-9]{32}$/.test(item.controlKey || '')) continue;
-    const row=document.createElement('div'); row.className='detected-stream-row';
-    const info=document.createElement('div'); info.className='detected-stream-info';
-    const title=document.createElement('strong'); title.textContent=item.label || 'Stream';
-    const meta=document.createElement('small'); meta.textContent=`${item.provider || 'Provider'}${item.tag ? ` · ${item.tag}` : ''}${['cdnlive','wikisport','westream','hakunamatata','ehgembxe'].includes(item.provider) ? ' · Backup' : ''}`;
-    const url=document.createElement('code'); url.textContent=item.url || 'No URL';
-    info.append(title,meta,url);
-    const label=document.createElement('label'); label.className='detected-stream-toggle';
-    const checkbox=document.createElement('input'); checkbox.type='checkbox'; checkbox.checked=!detectedDraft.has(item.controlKey); checkbox.setAttribute('aria-label',`Show ${item.label || 'stream'} from ${item.provider || 'provider'}`);
-    const text=document.createElement('span'); text.textContent=checkbox.checked?'Visible':'Hidden';
-    checkbox.addEventListener('change',()=>{ if(checkbox.checked) detectedDraft.delete(item.controlKey); else detectedDraft.add(item.controlKey); text.textContent=checkbox.checked?'Visible':'Hidden'; setStatusLine('detectedStatus','Changes are a draft. Save stream settings to publish.'); });
-    label.append(checkbox,text); row.append(info,label); list.append(row);
+  if (!visible.length) {
+    const empty=document.createElement('p'); empty.className='section-note';
+    empty.textContent=rows.length ? 'No streams match this filter.' : 'No streams detected right now. Use Refresh to check providers again.';
+    list.append(empty); return;
+  }
+  for (const item of visible) {
+    const on=enabled(item);
+    const row=document.createElement('div'); row.className=`source-row${on ? '' : ' is-off'}`; row.dataset.controlKey=item.controlKey;
+    const heading=document.createElement('div'); heading.className='source-heading';
+    const identity=document.createElement('div'); identity.className='source-identity';
+    const name=document.createElement('span'); name.className='source-name'; name.textContent=item.label || 'Stream';
+    if (isDetectedBackup(item)) { const badge=document.createElement('em'); badge.className='source-tag'; badge.textContent='backup'; name.append(' ',badge); }
+    const meta=document.createElement('div'); meta.className='source-meta';
+    const id=document.createElement('span'); id.className='source-id'; id.textContent=item.id || item.controlKey; meta.append(id);
+    const provider=document.createElement('span'); provider.textContent=item.provider || 'Provider'; meta.append(provider);
+    if(item.tag) { const tag=document.createElement('span'); tag.textContent=item.tag; meta.append(tag); }
+    identity.append(name,meta);
+    const visibility=document.createElement('div'); visibility.className='source-visibility';
+    const state=document.createElement('span'); state.className='source-state'; state.textContent=on ? 'Visible' : 'Hidden';
+    const button=document.createElement('button'); button.type='button'; button.className=`source-switch${on ? ' on' : ''}`;
+    button.setAttribute('aria-label',`${on ? 'Hide' : 'Show'} ${item.label || 'stream'} from ${item.provider || 'provider'}`);
+    button.setAttribute('aria-pressed',String(on)); button.innerHTML='<i aria-hidden="true"></i>';
+    button.addEventListener('click',()=>{
+      if (detectedDraft.has(item.controlKey)) detectedDraft.delete(item.controlKey); else detectedDraft.add(item.controlKey);
+      renderDetectedStreams();
+      list.querySelector(`[data-control-key="${item.controlKey}"] .source-switch`)?.focus();
+      setStatusLine('detectedStatus','Visibility changed in draft. Save to publish.');
+    });
+    visibility.append(state,button); heading.append(identity,visibility);
+    const address=document.createElement('div'); address.className='source-address';
+    const addressLabel=document.createElement('span'); addressLabel.className='source-address-label'; addressLabel.textContent='SOURCE ADDRESS'; address.append(addressLabel);
+    try {
+      const url=new URL(item.url);
+      if (url.protocol !== 'https:' || url.username || url.password) throw Error('Unsafe URL');
+      const link=document.createElement('a'); link.className='addr-url'; link.href=url.href; link.title=url.href; link.target='_blank'; link.rel='noopener noreferrer'; link.textContent=url.href; address.append(link);
+    } catch { const text=document.createElement('span'); text.className='addr-empty'; text.textContent='No valid HTTPS address'; address.append(text); }
+    row.append(heading,address); list.append(row);
   }
 }
+$('detectedSearch').addEventListener('input',renderDetectedStreams);
 async function loadDetectedStreams(refresh) {
   const button=$('refreshDetectedStreams'); button.disabled=true;
   setStatusLine('detectedStatus','Checking providers…');

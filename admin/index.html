@@ -185,9 +185,19 @@
               <button class="btn btn-sm" id="refreshDetectedStreams" type="button">Refresh detected streams</button>
             </div>
             <p class="section-note">Choose which detected feeds viewers can see. Backups remain in the Backup streams group. Changes remain a draft until you save. Provider availability and names can change; a player URL does not guarantee playback.</p>
+            <div class="source-overview" aria-label="Detected stream overview">
+              <div><strong id="detectedVisibleCount">0</strong><span>Visible</span></div>
+              <div><strong id="detectedHiddenCount">0</strong><span>Hidden</span></div>
+              <div><strong id="detectedTotalCount">0</strong><span>Detected</span></div>
+            </div>
+            <div class="source-toolbar">
+              <input id="detectedSearch" class="source-search" type="search" placeholder="Filter by name, provider or URL…" autocomplete="off" aria-label="Filter detected streams">
+              <div id="detectedFilters" class="source-filters" role="group" aria-label="Filter detected streams"></div>
+            </div>
+            <div class="source-list-heading"><span>DETECTED STREAMS</span><span id="detectedResults"></span></div>
+            <div id="detectedStreams" class="source-list" aria-live="polite"></div>
+            <div class="action-row source-actions"><button class="btn btn-primary" id="saveDetectedStreams" type="button">Save stream settings</button><button class="btn" id="enableDetectedStreams" type="button">Enable all detected</button></div>
             <p class="status-line" id="detectedStatus" role="status" aria-live="polite">Loading detected streams…</p>
-            <div id="detectedStreams" class="detected-streams" aria-live="polite"></div>
-            <div class="action-row"><button class="btn btn-primary" id="saveDetectedStreams" type="button">Save stream settings</button><button class="btn" id="enableDetectedStreams" type="button">Enable all detected</button></div>
             <div hidden>
             <button id="refreshLinks" type="button"></button>
             <div class="auto-stream-control"><div><strong>Auto-Streams</strong><p id="autoStreamsDetail"></p></div><button id="autoStreamsToggle" type="button"></button></div>

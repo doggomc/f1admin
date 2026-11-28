@@ -180,7 +180,17 @@ window.fetch = async (url, options = {}) => {
   await new Promise(resolve => setTimeout(resolve, 120));
   check('idle dashboard does not poll or heartbeat', calls.length === 3, `${calls.length} request(s)`);
   check('Auto-Streams manager displays detected names and URLs while manual controls are hidden', $('detectedStreams').textContent.includes('Sky Sports F1') && $('detectedStreams').textContent.includes('https://strmfree.st/embed/racing/skyf11080p') && Boolean($('sourceList').closest('[hidden]')));
-  const autoSwitch=$('detectedStreams').querySelector('input'); autoSwitch.click(); $('saveDetectedStreams').click(); await new Promise(resolve => setTimeout(resolve,30));
+  $('detectedSearch').value='wikisport'; $('detectedSearch').dispatchEvent(new window.Event('input',{bubbles:true}));
+  check('detected source search filters by provider', $('detectedResults').textContent === '1 of 2 streams' && $('detectedStreams').textContent.includes('Disabled backup'));
+  $('detectedSearch').value=''; $('detectedSearch').dispatchEvent(new window.Event('input',{bubbles:true}));
+  const backupChip=[...$('detectedFilters').querySelectorAll('button')].find(button=>button.textContent.startsWith('Backups')); backupChip.click();
+  check('detected backup filter matches old source styling', $('detectedResults').textContent === '1 of 2 streams' && $('detectedStreams').querySelector('.source-tag')?.textContent === 'backup');
+  [...$('detectedFilters').querySelectorAll('button')].find(button=>button.textContent.startsWith('All')).click();
+  const autoSwitch=$('detectedStreams').querySelector('.source-switch');
+  check('detected sources use the original card and switch styling', Boolean(autoSwitch?.classList.contains('on') && autoSwitch.closest('.source-row')?.querySelector('.source-address')));
+  autoSwitch.click();
+  check('detected switch updates appearance and draft counters', autoSwitch.getAttribute('aria-pressed') === 'true' && $('detectedHiddenCount').textContent === '1' && $('detectedStreams').querySelector('.source-row.is-off .source-switch')?.getAttribute('aria-pressed') === 'false');
+  $('saveDetectedStreams').click(); await new Promise(resolve => setTimeout(resolve,30));
   check('individual detected stream switch saves its control key', snapshot.sources.autoDisabled?.includes('auto-0123456789abcdef0123456789abcdef'));
   writePayloads.length = 0;
   $('loadViewerPeaks').click();
