@@ -233,7 +233,14 @@ const PPV_ALLOWED_HOSTS = new Set([PPV_DEFAULT_HOST]);
 const PPV_MASTER_TTL_MS = 8 * 60_000;
 const PPV_MASTER_M3U8_TTL_MS = 30_000;
 const PPV_M3U8_TTL_MS = 2_200;
-const PPV_WORKER_IDLE_MS = 10 * 60_000;
+const PPV_WORKER_IDLE_MS = 2 * 60_000;
+const PPV_MAX_IN_FLIGHT = 32;
+const PPV_CACHE_MAX_ENTRIES = 128;
+function boundedCacheSet(cache, key, value, max = PPV_CACHE_MAX_ENTRIES) {
+  if (cache.has(key)) cache.delete(key);
+  while (cache.size >= max) cache.delete(cache.keys().next().value);
+  cache.set(key, value);
+}
 
 let sharedImpit = null;
 function getPpvBrowserClient(timeoutMs = 8_000) {
@@ -402,6 +409,7 @@ function touchSharedPpvIdle() {
 }
 
 function resolvePpvViaWorker(embedOrigin, slug, { forceRefresh = false, timeoutMs = 10_000 } = {}) {
+  if (sharedPpvPending.size >= PPV_MAX_IN_FLIGHT) return Promise.resolve({ ok: false, error: 'PPV resolver busy; try again shortly.' });
   if (!sharedPpvWorker) {
     const worker = new Worker(path.join(__dirname, 'ppv-wasm-worker.js'));
     if (typeof worker.unref === 'function') worker.unref();
@@ -414,7 +422,7 @@ function resolvePpvViaWorker(embedOrigin, slug, { forceRefresh = false, timeoutM
       touchSharedPpvIdle();
       pending.resolve(msg);
     });
-    worker.on('error', (err) => resetSharedPpvWorker(err?.message || 'WASM worker error'));
+    worker.on('error', (err) => { if (sharedPpvWorker === worker) resetSharedPpvWorker(err?.message || 'WASM worker error'); });
     worker.on('exit', () => {
       if (sharedPpvWorker === worker) resetSharedPpvWorker('WASM worker exited');
     });
@@ -425,6 +433,7 @@ function resolvePpvViaWorker(embedOrigin, slug, { forceRefresh = false, timeoutM
     const id = ++sharedPpvSeq;
     const timer = setTimeout(() => {
       sharedPpvPending.delete(id);
+      touchSharedPpvIdle();
       resolve({ ok: false, error: 'PPV WASM resolution timed out.' });
     }, timeoutMs);
     if (timer && typeof timer.unref === 'function') timer.unref();
@@ -1625,9 +1634,8 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
     if (!forceRefresh && cached && now - cached.at < PPV_MASTER_TTL_MS && (!cached.expiresAt || now < cached.expiresAt - 60_000)) {
       return { ok: true, status: 200, ...cached, cached: true };
     }
-    if (!forceRefresh && ppvMastersInFlight.has(cacheKey)) {
-      return ppvMastersInFlight.get(cacheKey);
-    }
+    if (ppvMastersInFlight.has(cacheKey)) return ppvMastersInFlight.get(cacheKey);
+    if (ppvMastersInFlight.size >= PPV_MAX_IN_FLIGHT) return { ok: false, status: 503, error: 'PPV resolver busy; try again shortly.' };
 
     const task = (async () => {
       try {
@@ -1645,7 +1653,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
         const expMatch = parsedMaster.pathname.match(/\/secure\/[^/]+\/\d+\/(\d{9,12})\//);
         const expiresAt = expMatch ? Number(expMatch[1]) * 1000 : 0;
         const entry = { masterUrl: parsedMaster.href, host, expiresAt, at: Date.now() };
-        ppvMasters.set(cacheKey, entry);
+        boundedCacheSet(ppvMasters, cacheKey, entry);
         return { ok: true, status: 200, ...entry, cached: false };
       } catch (err) {
         if (cached && (!cached.expiresAt || Date.now() < cached.expiresAt - 10_000)) {
@@ -1699,6 +1707,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
       return { ok: true, status: 200, body: cachedPl.body, pack: cachedPl.pack, cached: true };
     }
     if (ppvPlInFlight.has(plKey)) return ppvPlInFlight.get(plKey);
+    if (ppvPlInFlight.size >= PPV_MAX_IN_FLIGHT) return { ok: false, status: 503, error: 'PPV playlist resolver busy; try again shortly.' };
 
     const task = (async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1741,7 +1750,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
             })
             .join('\n');
           const pack = packTextPayload(rewritten, cachedPl?.pack, { brotliQuality: 9 });
-          ppvPlaylists.set(plKey, { body: rewritten, pack, firstSub, at: Date.now() });
+          boundedCacheSet(ppvPlaylists, plKey, { body: rewritten, pack, firstSub, at: Date.now() });
           if (firstSub && fetchImpl === fetch && ppvResolveImpl === null) {
             void ppvSubPlaylist(slug, firstSub, host).catch(() => {});
           }
@@ -1779,6 +1788,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
       return { ok: true, status: 200, body: cachedPl.body, pack: cachedPl.pack, cached: true };
     }
     if (ppvPlInFlight.has(plKey)) return ppvPlInFlight.get(plKey);
+    if (ppvPlInFlight.size >= PPV_MAX_IN_FLIGHT) return { ok: false, status: 503, error: 'PPV playlist resolver busy; try again shortly.' };
 
     const task = (async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -1813,7 +1823,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
             })
             .join('\n');
           const pack = packTextPayload(rewritten, cachedPl?.pack, { brotliQuality: 6 });
-          ppvPlaylists.set(plKey, { body: rewritten, pack, at: Date.now() });
+          boundedCacheSet(ppvPlaylists, plKey, { body: rewritten, pack, at: Date.now() });
           return { ok: true, status: 200, body: rewritten, pack, cached: false };
         } catch (err) {
           if (attempt === 0) continue;

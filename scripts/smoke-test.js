@@ -25,6 +25,7 @@ const child = spawn(process.execPath, ['server.js'], {
   env: {
     ...process.env,
     PORT: String(port),
+    SITE_CONFIG_STREAM_LIMIT: '1',
     NODE_ENV: 'test',
     SITE_URL: 'https://freef1.netlify.app',
     ADMIN_USER: 'smoke-admin',
@@ -158,6 +159,12 @@ function nextConfigEvent(reader) {
     check('public update stream sends an initial compact config snapshot without caching',
       siteUpdates.status === 200 && (siteUpdates.headers.get('content-type') || '').includes('text/event-stream') &&
       /no-cache, no-transform/.test(siteUpdates.headers.get('cache-control') || '') && initialPush.maintenance?.active === false);
+    const overflow = await fetch(`${base}/api/site/updates`, { headers: { Origin: 'https://freef1.netlify.app', Accept: 'text/event-stream', 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(3000) });
+    const overflowText = await overflow.text();
+    check('overflow config clients receive a snapshot and jittered retry without holding a connection',
+      overflow.status === 200 && overflowText.includes('event: config') && /retry: (9\d{4}|1[0-4]\d{4})/.test(overflowText) &&
+      !overflow.headers.get('content-encoding'));
+
 
     const adminPage = await request('/admin/');
     check('admin panel is served from Render with no-store', adminPage.response.status === 200 && /Race Control/.test(adminPage.text) && adminPage.response.headers.get('cache-control') === 'no-store');

@@ -25,6 +25,10 @@ let discordBot = null;
 // One ephemeral response per visible public tab; no visitor identity or
 // periodic heartbeat is recorded or sent.
 const siteConfigStreams = new Set();
+// Each long-lived response keeps a socket and Node buffers alive. Give a
+// bounded number of clients push updates; overflow clients receive the same
+// snapshot and reconnect with a jittered retry instead of consuming RAM forever.
+const SITE_CONFIG_STREAM_LIMIT = Math.min(1024, Math.max(1, Number.parseInt(process.env.SITE_CONFIG_STREAM_LIMIT || '256', 10) || 256));
 
 const PORT = Number(process.env.PORT) || 3000;
 const CONTROL_ROLE = process.env.CONTROL_ROLE || 'standalone';
@@ -764,8 +768,10 @@ function publicConfig() {
 function sendSiteConfigEvent(response, config = publicConfig()) {
   if (response.destroyed || response.writableEnded) return false;
   try {
-    response.write(`event: config\ndata: ${JSON.stringify(config)}\n\n`);
+    const ready = response.write(`event: config\ndata: ${JSON.stringify(config)}\n\n`);
     response.flush?.();
+    // Do not accumulate unbounded queued snapshots for a stalled client.
+    if (!ready) { response.end(); return false; }
     return true;
   } catch (_) {
     siteConfigStreams.delete(response);
@@ -819,6 +825,7 @@ app.use(compression({
   threshold: 512,
   filter: (req, res) => {
     const type = String(res.getHeader('Content-Type') || '');
+    if (/^text\/event-stream\b/i.test(type)) return false;
     if (/mpegurl/i.test(type)) return true;
     return compression.filter(req, res);
   }
@@ -1382,6 +1389,13 @@ app.get('/api/site/updates', async (_req, res) => {
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
+  if (siteConfigStreams.size >= SITE_CONFIG_STREAM_LIMIT) {
+    // A normal EventSource reconnects after this snapshot. Jitter spreads the
+    // overflow load; no viewer identities or periodic heartbeat are stored.
+    res.write(`: snapshot-only under load\nretry: ${90000 + Math.floor(Math.random() * 60000)}\n\n`);
+    sendSiteConfigEvent(res);
+    return res.end();
+  }
   const removeStream = () => siteConfigStreams.delete(res);
   res.once('close', removeStream);
   res.once('error', removeStream);
