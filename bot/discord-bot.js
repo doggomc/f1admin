@@ -60,6 +60,7 @@ const {
   ChannelType, OverwriteType, PermissionFlagsBits,
 } = require('discord.js');
 const OWNER_ID = String(process.env.DISCORD_OWNER_ID || '').trim();
+const FREEF1_GUILD_ID = '1546937375186358393';
 const DEFAULT_SOON_MINUTES = 10;    // lead time for the "starting soon" alert
 const ENDED_WINDOW_HOURS = 24;      // how long a finished session stays editable to ENDED
 const TICK_MS = 15000;              // scheduler resolution
@@ -69,6 +70,17 @@ const FREEF1_AMBER = 0xFFB020;
 const ROLE_NAME_RE = /^(\d{1,2}) \| ([A-Z]{3})$/;
 const SITE_LABEL = 'freef1.netlify.app';
 const DEFAULT_TICKET_STAFF_ROLE_IDS = Object.freeze(['1566540793794134226']);
+
+async function registerSlashCommands(rest, applicationId, commands, log) {
+  try {
+    await rest.put(Routes.applicationCommands(applicationId), { body: commands.filter(command => command.name === 'website') });
+    log('website command registered globally');
+  } catch (e) { log('global command registration failed:', e.message); }
+  try {
+    await rest.put(Routes.applicationGuildCommands(applicationId, FREEF1_GUILD_ID), { body: commands.filter(command => command.name !== 'website') });
+    log(`administrative commands registered in ${FREEF1_GUILD_ID}`);
+  } catch (e) { log('guild command registration failed:', e.message); }
+}
 
 function parseTicketStaffRoleIds(raw) {
   const extra = Array.isArray(raw) ? raw : String(raw || '').split(/[\s,]+/);
@@ -1176,6 +1188,9 @@ function start(deps) {
       if (cmd !== 'website' && interaction.user.id !== OWNER_ID) {
         return interaction.reply({ content: 'Owner-only command.', ephemeral: true });
       }
+      if (cmd !== 'website' && String(interaction.guildId || interaction.guild?.id || '') !== FREEF1_GUILD_ID) {
+        return interaction.reply({ content: 'This command is only available in the FreeF1 server.', ephemeral: true });
+      }
       const guild = interaction.guild;
 
       if (cmd === 'website') {
@@ -1346,16 +1361,8 @@ function start(deps) {
   let tickTimer = null;
   client.once(Events.ClientReady, async () => {
     log(`connected as ${client.user.tag}`);
-    try {
-      const rest = new REST({ version: '10' }).setToken(deps.token);
-      if (deps.guildId) {
-        await rest.put(Routes.applicationGuildCommands(client.user.id, deps.guildId), { body: commands });
-        log(`commands registered (guild-scoped) in ${deps.guildId}`);
-      } else {
-        await rest.put(Routes.applicationCommands(client.user.id), { body: commands });
-        log('commands registered (global)');
-      }
-    } catch (e) { log('command registration failed:', e.message); }
+    const rest = new REST({ version: '10' }).setToken(deps.token);
+    await registerSlashCommands(rest, client.user.id, commands, log);
 
     for (const guild of client.guilds.cache.values()) {
       const st = await store.guild(guild.id);
@@ -1429,7 +1436,7 @@ module.exports = {
     driverPanelEmbed, gridPanelPayload, alertsPanelEmbed, sessionEmbed, websitePayload, testAlertPayload, imageAlertPayload,
     gridRows, teamRows, teamPanelPayload, TEAM_EMOJIS, ensureTeamEmojis, mapTeamRoles, changeTeamRole, alertsRow, alertsPanelPayload,
     nextSession, liveSession, sessionState, findSession, presenceActivity,
-    parseTicketStaffRoleIds, DEFAULT_TICKET_STAFF_ROLE_IDS,
+    parseTicketStaffRoleIds, DEFAULT_TICKET_STAFF_ROLE_IDS, registerSlashCommands, FREEF1_GUILD_ID,
     TEAMS, ALL_DRIVERS, OWNER_ID, DEFAULT_SOON_MINUTES, SESSION_MIN,
   },
 };

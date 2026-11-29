@@ -69,17 +69,23 @@ function alertsPanelSvg() {
 </g></svg>`;
 }
 function websiteSvg() {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="280" viewBox="0 0 720 280">
-  <rect width="720" height="280" rx="20" fill="#101216"/>
-  <rect width="720" height="5" fill="#e10600"/>
-  <rect x="43" y="38" width="56" height="56" rx="14" fill="#d00600"/>
-  <svg x="54" y="49" width="34" height="34" viewBox="0 0 24 24"><path d="M2 17.5L7.5 6.5h5.2l-2 4h4.6l-1.6 3.2H8.9l-1.7 3.8H2z" fill="#fff"/><path d="M14.5 6.5H22l-1.7 3.4h-7.5l1.7-3.4z" fill="#fff" opacity=".72"/></svg>
-  <text x="114" y="78" fill="#f7f8fa" font-family="Archivo, sans-serif" font-size="37" font-weight="700">FreeF1</text>
-  <text x="44" y="153" fill="#f7f8fa" font-family="DejaVu Sans, sans-serif" font-size="25" font-weight="700">One Cockpit. Every Session.</text>
-  <text x="44" y="190" fill="#b5b9c1" font-family="DejaVu Sans, sans-serif" font-size="20" font-weight="700">All for Free.</text>
-  <path d="M44 219H676" stroke="#303238"/>
-  <text x="44" y="251" fill="#9298a4" font-family="DejaVu Sans, sans-serif" font-size="14" font-weight="700">freef1-live.vercel.app</text>
-  </svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><radialGradient id="bg" cx="50%" cy="0%" r="85%"><stop stop-color="#252127"/><stop offset=".65" stop-color="#0e0f12"/><stop offset="1" stop-color="#0b0c0f"/></radialGradient><radialGradient id="card" cx="50%" cy="0%" r="80%"><stop stop-color="#292023"/><stop offset=".72" stop-color="#18191d"/><stop offset="1" stop-color="#18191d"/></radialGradient><filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feGaussianBlur stdDeviation="22"/></filter><clipPath id="clip"><rect width="1200" height="630" rx="26"/></clipPath></defs>
+<g clip-path="url(#clip)"><rect width="1200" height="630" fill="url(#bg)"/>
+<rect x="91" y="70" width="1018" height="520" rx="28" fill="#000" opacity=".45" filter="url(#shadow)"/>
+<rect x="84" y="54" width="1032" height="522" rx="24" fill="url(#card)" stroke="#ffffff" stroke-opacity=".12"/><path d="M108 54h984a24 24 0 0 1 24 24" fill="none" stroke="#fff" stroke-opacity=".07"/>
+<text x="130" y="166" fill="#fff" font-family="Archivo" font-size="57" font-weight="700" letter-spacing="-1">FreeF1</text>
+<text x="132" y="211" fill="#e4e5e9" font-family="DejaVu Sans" font-size="25" font-weight="700">One Cockpit. Every Session.</text>
+<text x="132" y="242" fill="#a9abaf" font-family="DejaVu Sans" font-size="16" font-weight="700">All for Free.</text>
+<rect x="130" y="262" width="208" height="38" rx="19" fill="#ef4444" fill-opacity=".12" stroke="#ef4444" stroke-opacity=".35"/><circle cx="151" cy="281" r="5" fill="#f05252"/><text x="166" y="287" fill="#fca5a5" font-family="DejaVu Sans" font-size="14" font-weight="700">Your F1 stream hub</text>
+<path d="M130 328H1070" stroke="#fff" stroke-opacity=".09"/>
+<rect x="130" y="352" width="940" height="110" rx="15" fill="#212227" stroke="#fff" stroke-opacity=".09"/>
+<rect x="153" y="378" width="56" height="56" rx="14" fill="#e10600" fill-opacity=".14"/><svg x="169" y="394" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ff7770" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9M12 3c-2.5 2.5-3.5 5.5-3.5 9s1 6.5 3.5 9"/></svg>
+<text x="230" y="398" fill="#f4f4f6" font-family="DejaVu Sans" font-size="19" font-weight="700">Head to the cockpit</text><text x="230" y="426" fill="#a9abaf" font-family="DejaVu Sans" font-size="14" font-weight="700">Use the buttons below to visit FreeF1 or join the community.</text>
+<path d="M130 492H1070" stroke="#fff" stroke-opacity=".08"/>
+<rect x="130" y="514" width="28" height="28" rx="8" fill="#d70600"/><svg x="136" y="520" width="16" height="16" viewBox="0 0 24 24"><path d="M2 17.5L7.5 6.5h5.2l-2 4h4.6l-1.6 3.2H8.9l-1.7 3.8H2z" fill="#fff"/><path d="M14.5 6.5H22l-1.7 3.4h-7.5l1.7-3.4z" fill="#fff" opacity=".72"/></svg><text x="170" y="534" fill="#dddfe4" font-family="Archivo" font-size="19" font-weight="700">FreeF1</text>
+<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">See you in the cockpit  ·  freef1-live.vercel.app</text>
+</g></svg>`;
 }
 
 function renderPng(svg) {

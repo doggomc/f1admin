@@ -70,7 +70,7 @@ Module._load = originalLoad;
       let sent = [], deferred, reply;
       let resolveDone; const done = new Promise(resolve => { resolveDone = resolve; });
       const interaction = {
-        isButton:()=>false, isChatInputCommand:()=>true, commandName:'test', user:{id:'owner'}, guild:{id:'123'},
+        isButton:()=>false, isChatInputCommand:()=>true, commandName:'test', user:{id:'owner'}, guild:{id:'1546937375186358393'},
         channel:{send:async payload=>{sent.push(payload);return {url:'https://discord.com/channels/test'};}},
         options:{getSubcommand:()=>state},
         deferReply:async value=>{deferred=value;}, editReply:async value=>{reply=value;resolveDone();},

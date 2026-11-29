@@ -42,7 +42,7 @@ other privileged intents for this feature.
    | Variable | Purpose |
    |---|---|
    | `DISCORD_BOT_TOKEN` | Enables the bot. |
-   | `DISCORD_GUILD_ID` | Optional for the existing commands (guild-scoped commands register immediately; global commands can take about an hour). Required for Help tickets. |
+   | `DISCORD_GUILD_ID` | Required for Help tickets. Slash commands other than `/website` are registered only in FreeF1 server `1546937375186358393`; `/website` is registered globally. Global changes may take time to propagate. |
    | `DISCORD_OWNER_ID` | Owner account allowed to use administrative commands and private tickets. Required for Help tickets. |
    | `DISCORD_INVITE` | Optional invite URL used by `/website`. |
    | `SITE_URL` | Optional; defaults to `https://freef1.netlify.app`. |
