@@ -1,12 +1,10 @@
 'use strict';
 const { createHash } = require('node:crypto');
-const path = require('node:path');
-const { Resvg } = require('@resvg/resvg-js');
+const { renderReplayImage } = require('./alert-image');
 const API = 'https://racinglap.net/api/v1/replays.json';
 const POLL_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 const TYPES = {fp1:'fp1',fp2:'fp2',fp3:'fp3',race:'race',qualifying:'qualifying',sprint:'sprint',shootout:'sprint-qualifying','sprint-qualifying':'sprint-qualifying'};
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 function parseReplays(data, season, now) {
   if (!data || data.api !== 'racinglap' || data.version !== 1 || !Array.isArray(data.replays) || data.replays.length > 1000) throw Error('Invalid RacingLap replay catalogue');
   const seen = new Set(), items = [];
@@ -21,12 +19,7 @@ function parseReplays(data, season, now) {
   }
   return items.sort((a,b)=>a.session.ts-b.session.ts);
 }
-function replayImage(event, session) {
-  const title = String(event.name || 'Grand Prix').slice(0,70), sessionName = String(session.name || 'Session').slice(0,48);
-  const fontSize = title.length > 27 ? 48 : 60;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500"><defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#171b24"/><stop offset="1" stop-color="#080b10"/></linearGradient><linearGradient id="red"><stop stop-color="#f31319"/><stop offset="1" stop-color="#95000c"/></linearGradient></defs><rect width="1200" height="500" fill="url(#bg)"/><path d="M840 0h360v500H620z" fill="#ffffff" opacity=".025"/><path d="M1040 0h160v500H810z" fill="#e10600" opacity=".08"/><rect width="14" height="500" fill="#e10600"/><rect x="65" y="49" width="168" height="36" rx="18" fill="#e10600"/><text x="149" y="73" text-anchor="middle" fill="white" font-family="DejaVu Sans" font-weight="bold" font-size="15" letter-spacing="2">FREEF1</text><text x="66" y="151" fill="#e8eaed" font-family="DejaVu Sans" font-weight="bold" font-size="18" letter-spacing="3">REPLAY NOW AVAILABLE</text><text x="66" y="230" fill="#fff" font-family="DejaVu Sans" font-weight="bold" font-size="${fontSize}">${esc(title)}</text><text x="67" y="291" fill="#c7ccd6" font-family="DejaVu Sans" font-weight="bold" font-size="30">${esc(sessionName)} · 2026</text><rect x="66" y="345" width="330" height="57" rx="9" fill="url(#red)"/><text x="92" y="382" fill="white" font-family="DejaVu Sans" font-weight="bold" font-size="19">▶  WATCH ON FREEF1</text><text x="67" y="459" fill="#7e8795" font-family="DejaVu Sans" font-size="16">FULL SESSION REPLAY · RACINGLAP</text></svg>`;
-  return new Resvg(svg,{font:{fontFiles:[path.join(__dirname,'../assets/fonts/DejaVuSans-Bold.ttf')],loadSystemFonts:false}}).render().asPng();
-}
+const replayImage = renderReplayImage;
 function replayPayload(item, guildId, siteUrl) {
   const base = new URL(siteUrl); if (base.protocol !== 'https:' && base.hostname !== 'localhost') throw Error('Invalid site URL');
   const url = new URL('/replay-cockpit', base); url.searchParams.set('e',`fullraces-2026-${item.event.round}`); url.searchParams.set('s',item.session.slug);
