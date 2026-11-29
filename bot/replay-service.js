@@ -57,15 +57,43 @@ function createReplayPublisher({store,client,season,service,siteUrl,log=()=>{},p
         state.sent['replay:init']={at:now};
         try {await store.save({strict:true});} catch(error) {delete state.sent['replay:init'];throw error;}
       }
+      const sentThisPass = new Set();
       for(const item of items) {
         state=(await store.load({refresh:true})).guilds[guildId]; if(state.sent[item.key]) continue;
         const claim=await store.claimAlert(guildId,item.key); if(!claim.acquired) continue;
         let sent=false;
         try {
           state=(await store.load({refresh:true})).guilds[guildId]; if(state.sent[item.key]) {await claim.release();continue;}
-          const message=await channel.send(payloadBuilder(item,guildId,siteUrl)); sent=true;
+          const message=await channel.send(payloadBuilder(item,guildId,siteUrl)); sent=true; sentThisPass.add(item.key);
           state.sent[item.key]={messageId:message.id,at:now}; await store.save({strict:true}); log(`replay posted: ${item.key}`);
         } catch(error) {if(!sent) await claim.release(); throw error;}
+      }
+      // One-time repost of the latest race after the artwork redesign. Existing
+      // announcements stay untouched; a freshly posted one is not duplicated.
+      const latestRace=items.filter(item=>item.session.slug==='race').at(-1);
+      const refreshKey='replay:artwork-refresh:2026-v1';
+      state=(await store.load({refresh:true})).guilds[guildId];
+      if (latestRace && state?.sent?.[latestRace.key] && !state.sent[refreshKey]) {
+        const claim=await store.claimAlert(guildId,refreshKey);
+        if (claim.acquired) {
+          let sent=false;
+          try {
+            state=(await store.load({refresh:true})).guilds[guildId];
+            if (state.sent[refreshKey]) { await claim.release(); }
+            else {
+              let messageId=state.sent[latestRace.key]?.messageId;
+              if (!sentThisPass.has(latestRace.key)) {
+                const payload=payloadBuilder(latestRace,guildId,siteUrl);
+                // Distinct nonce: this is deliberately a new Discord message.
+                payload.nonce=createHash('sha256').update(`${guildId}:${refreshKey}:${latestRace.key}`).digest('hex').slice(0,24);
+                const message=await channel.send(payload); sent=true; messageId=message.id;
+              }
+              state.sent[refreshKey]={messageId,at:now};
+              await store.save({strict:true});
+              if (sent) log(`replay artwork refresh posted: ${latestRace.key}`);
+            }
+          } catch(error) { if (!sent) await claim.release(); throw error; }
+        }
       }
       next.set(guildId,now+POLL_MS);
     } finally {running.delete(guildId);}

@@ -27,6 +27,12 @@ const make=(round,type,id)=>{const event=season.find(e=>e.round===round), sessio
  let check=publisher();await check('guild',state.guilds.guild,t);assert.equal(sent.length,1);assert.match(sent[0].content,/Las Vegas Grand Prix/);
  catalogue=parsed;await check('guild',state.guilds.guild,t+300000);assert.equal(sent.length,2);assert.match(sent[1].content,/Qatar Grand Prix/);
  check=publisher();await check('guild',state.guilds.guild,t+600000);assert.equal(sent.length,2,'restart does not repost');
+ // A deployment with an already-announced latest race posts the new artwork once.
+ state={guilds:{guild:{sent:{'replay:init':{at:t},[race.key]:{messageId:'old',at:t},...Object.fromEntries(parsed.slice(0,-1).map(x=>[x.key,{at:t,baseline:true}]))}}}};
+ holds=new Set();sent=[]; check=publisher();
+ await check('guild',state.guilds.guild,t); assert.equal(sent.length,1,'existing latest race is reposted once');
+ assert.notEqual(sent[0].nonce,replayPayload(race,'guild','https://freef1.netlify.app').nonce);
+ check=publisher();await check('guild',state.guilds.guild,t+300000); assert.equal(sent.length,1,'one-time repost survives restart');
  let failed=true;state={guilds:{guild:{sent:{'replay:init':{at:t}}}}};holds=new Set();sent=[];
  channel.send=async p=>{if(failed){failed=false;throw Error('offline')}sent.push(p);return{id:'ok'}};
  check=publisher();const one={async list(){return [race]}};check=createReplayPublisher({store,client,season,service:one,siteUrl:'https://freef1.netlify.app'});
