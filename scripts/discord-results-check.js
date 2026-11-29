@@ -17,6 +17,13 @@ async function main() {
   assert.equal(openF1Time({duration:[73.2,72.4,71.2]},'timed'),'1:11.200');
   assert.equal(openF1Time({dnf:true},'race'),'DNF');
   assert(svgForResults(raceResult).includes('Race Results'));
+  const enlarged=svgForResults({event:'Test Grand Prix',session:'Race',kind:'race',rows:[{position:'01',name:'Charles Leclerc',team:'Ferrari',time:'1:30:00.000'}]});
+  assert.match(enlarged, /font-size="27"[^>]*>Charles Leclerc/);
+  assert.match(enlarged, /font-size="23"[^>]*>Ferrari/);
+  assert.match(enlarged, /font-size="23"[^>]*>1:30:00.000/);
+  const longer=svgForResults({event:'Test Grand Prix',session:'Race',kind:'race',rows:[{position:'01',name:'Alexander Albon',team:'Aston Martin Aramco',time:'1:30:00.000'}]});
+  assert.match(longer, /font-size="21"[^>]*>Aston Martin<\/text>/); assert(!longer.includes('undefined'));
+
   const payload = resultPayload(raceResult,'guild','result-key');
   assert.equal(payload.files[0].name,'freef1-session-results.png');
   assert(payload.files[0].attachment.length < 100_000);
