@@ -54,6 +54,7 @@ const { sessionViewerPeak } = require('./session-viewer-peak');
 const polls = require('./polls');
 const { renderGridImage, gridDescription } = require('./grid-image');
 const { createResultsService, createResultsPublisher } = require('./results-service');
+const { createReplayService, createReplayPublisher } = require('./replay-service');
 const {
   Client, GatewayIntentBits, Partials, ActionRowBuilder, EmbedBuilder,
   ButtonBuilder, ButtonStyle, REST, Routes, Events, ActivityType,
@@ -951,6 +952,7 @@ function start(deps) {
   }
 
   const resultsPublisher = createResultsPublisher({ store, client, season: SEASON, service: createResultsService(), log });
+  const replayPublisher = createReplayPublisher({ store, client, season: SEASON, service: createReplayService(), siteUrl: deps.siteUrl, log });
   let tickInFlight = false;
   async function tick() {
     // A slow Discord call must not overlap the next 15s tick, or two passes
@@ -965,6 +967,7 @@ function start(deps) {
       let st = s.guilds[guildId];
       if (!st.sent) st.sent = {};
       void resultsPublisher(guildId, st, now).catch(e => log('results update failed:', e.message));
+      if (guildId === FREEF1_GUILD_ID) void replayPublisher(guildId, st, now).catch(e => log('replay update failed:', e.message));
       if (!st.alerts || !st.alerts.channelId) continue;
       const guild = client.guilds.cache.get(guildId);
       if (!guild) continue;
