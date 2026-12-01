@@ -9,6 +9,7 @@ const PROVIDERS = {
   bintv: 'https://api.bintv.link/api/public/bintvjson',
   timstreams: 'https://tim-streams.com/api/channels',
   zlive: 'https://zlive.st/embed/manifest.json',
+  matchora: 'https://matchora.st/api/v1/schedule?watchable=1&live=1',
   cdnlive: 'https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free',
   embdlol: 'https://api.realembeds.xyz/struct',
 };
@@ -226,15 +227,46 @@ function parseEmb(data) {
   }
   return result;
 }
-// ZLive's 24/7 motorsport channel may carry other series outside F1.
+// These 24/7 channels carry other programmes too: their presence is not proof
+// that F1 is currently on air, nor that the provider's player is healthy.
 function parseZliveMotorsport(data) {
   const rows = Array.isArray(data?.channels) ? data.channels : [];
+  const names = {
+    'supersport motorsport': ['SuperSport Motorsport', 'en'],
+    'bein sports mena 8': ['beIN Sports 8 · Arabic', 'ar'],
+    'canal+ sport 360 france': ['CANAL+ Sport 360 · France', 'fr'],
+  };
   return rows.flatMap(row => {
     const id=String(row?.id || '').trim();
-    if (String(row?.name || '').trim().toLowerCase() !== 'supersport motorsport' || row.live !== true || !/^[a-z0-9_-]{1,150}$/i.test(id) || isLowQuality(`${row.name} ${row.quality || ''}`)) return [];
-    const entry=makeEntry('zlive', 'SuperSport Motorsport', `https://zlive.st/embed/${encodeURIComponent(id)}`, 'en', 'ZLive');
+    const info=names[String(row?.name || '').trim().toLowerCase()];
+    if (!info || row.live !== true || !/^[a-z0-9_-]{1,150}$/i.test(id) || isLowQuality(`${row.name} ${row.quality || ''}`)) return [];
+    const entry=makeEntry('zlive', info[0], `https://zlive.st/embed/${encodeURIComponent(id)}`, info[1], 'ZLive · 24/7');
     return entry ? [entry] : [];
   });
+}
+// Only live F1 events, with explicitly identified French or MENA channels.
+// Construct URLs ourselves; the upstream player may still report unavailable.
+function parseMatchoraF1(data, now) {
+  if (!Array.isArray(data?.events)) throw Error('Invalid Matchora catalogue');
+  const out=[], seen=new Set();
+  for (const event of data.events.slice(0,1000)) {
+    const description = `${event?.sport || ''} ${event?.league || ''} ${event?.home || ''} ${event?.away || ''}`;
+    const kickoff=Number(event?.kickoff);
+    if (event?.live !== true || event?.finished === true || !isF1(description) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(description) || !Number.isFinite(kickoff) || kickoff <= 0 || kickoff > now) continue;
+    for (const channel of Array.isArray(event.channels) ? event.channels : []) {
+      const id=String(channel?.id || ''), name=String(channel?.name || '').trim(), country=String(channel?.country || '');
+      if (!/^[0-9]{1,16}$/.test(id) || channel.playing !== true || channel.dead === true || isLowQuality(`${name} ${channel.quality || ''}`)) continue;
+      let label='',lang='';
+      if (/^CANAL\+\s*SPORT$/i.test(name) && country.includes('🇫🇷')) { label='CANAL+ Sport · France'; lang='fr'; }
+      else if (/^CANAL\+$/i.test(name) && country.includes('🇫🇷')) { label='CANAL+ · France'; lang='fr'; }
+      else if (/^BEIN\s+SPORTS?\s+ENGLISH\s+2$/i.test(name)) { label='beIN Sports English 2'; lang='en'; }
+      else if (/^BEIN\s+SPORTS?\s+(?:MENA\s+)?8$/i.test(name)) { label='beIN Sports 8 · Arabic'; lang='ar'; }
+      if (!label || seen.has(id)) continue;
+      const entry=makeEntry('matchora',label,`https://matchora.st/embed/channel/${id}`,lang,'Matchora · Live');
+      if (entry) { seen.add(id); out.push(entry); }
+    }
+  }
+  return out;
 }
 // Discover every free published player for the selected F1 and Main Event channels.
 function parseTimChannels(data) {
@@ -306,7 +338,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
             catch { data=await get('https://api.embdlol.st/struct'); if (!Array.isArray(data?.channels)) throw Error('Invalid EMB fallback catalogue'); }
             if (!data.channels.length) { try { const fallback=await get('https://api.embdlol.st/struct'); if (Array.isArray(fallback?.channels) && fallback.channels.length) data=fallback; } catch (_) {} }
           } else data=await get(url);
-          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport})[provider](data,now);
+          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport,matchora:parseMatchoraF1})[provider](data,now);
           return {provider, ok:true, entries};
         } catch {
           const age = lastEmb ? clock() - lastEmb.at : Infinity;
@@ -360,7 +392,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
         rows.push({provider:'ehgembxe',ok:Boolean(ehg),entries:ehg?[ehg]:[]});
       }
       if (startedRevision !== revision && cached) return cached;
-      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,cdnlive:7,wikisport:8,westream:9,hakunamatata:10,ehgembxe:11};
+      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,hakunamatata:10,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
         if (item.provider === 'strmfree' && item.url !== 'https://strmfree.st/embed/racing/skyf11080p') continue;
         unique.set(item.id,item);
@@ -388,4 +420,4 @@ function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
   return withAutoControlKeys(streams).filter(item => !disabled.has(item.controlKey));
 }
-module.exports={withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,parseTimChannels,parseZliveMotorsport};
+module.exports={withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,parseTimChannels,parseZliveMotorsport,parseMatchoraF1};
