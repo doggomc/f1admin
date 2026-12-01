@@ -1080,7 +1080,7 @@ function renderAutoStreams() {
   const enabled = config?.sources?.autoStreams === true;
   $('autoStreamsToggle').textContent = enabled ? 'Disable Auto-Streams' : 'Enable Auto-Streams';
   $('autoStreamsToggle').setAttribute('aria-pressed', String(enabled));
-  $('autoStreamsDetail').textContent = enabled ? 'Automatic feeds are checked when viewers load the page during the race-weekend window. Manual settings are preserved.' : 'Manual sources are active. Auto-Streams checks providers only during race weekends and uses no video relay.';
+  $('autoStreamsDetail').textContent = enabled ? 'Automatic feeds are checked during race weekends or while Force Live is active for testing. Manual settings are preserved.' : 'Manual sources are active. Auto-Streams checks providers only during race weekends and uses no video relay.';
 }
 $('autoStreamsToggle').addEventListener('click', async () => {
   const button = $('autoStreamsToggle'); button.disabled = true;

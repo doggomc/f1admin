@@ -69,11 +69,18 @@ function createRaceWeekend({ fetcher=fetch, clock=Date.now, fallbackCalendar=BUN
   }
   return { getWindow };
 }
-async function resolveAutoStreams({ enabled, weekend, resolver, clock=Date.now }) {
-  if (!enabled) return { streams:[], providers:[], updatedAt:null, window:{ active:false, reason:'mode-disabled', serverTime:clock(), nextCheckAt:clock()+CALENDAR_TTL } };
-  let window = await weekend.getWindow();
+async function resolveAutoStreams({ enabled, weekend, resolver, clock=Date.now, isForced=()=>false }) {
+  const forced = isForced() === true;
+  if (!enabled && !forced) return { streams:[], providers:[], updatedAt:null, window:{ active:false, reason:'mode-disabled', serverTime:clock(), nextCheckAt:clock()+CALENDAR_TTL } };
+  const forceTime = clock();
+  let window = forced ? {active:true, reason:'force-live', start:forceTime, end:forceTime+CALENDAR_TTL, nextCheckAt:forceTime+REFRESH_MS, serverTime:forceTime} : await weekend.getWindow();
   if (!window.active) return { streams:[], providers:[], window, updatedAt:null };
   const result = await resolver.list();
+  // A toggle while discovery is in flight must not leak the old window.
+  if ((isForced() === true) !== forced) {
+    const now=clock();
+    return {streams:[], providers:[], updatedAt:null, window:{active:false, reason:'force-live-changed', serverTime:now, nextCheckAt:now+10000}};
+  }
   if (clock() >= window.end) {
     window = await weekend.getWindow();
     return { streams:[], providers:[], window, updatedAt:null };

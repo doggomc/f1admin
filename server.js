@@ -1062,15 +1062,11 @@ app.get('/api/stream/health', async (_req, res) => {
    current ones on top of the static pool. */
 app.get('/api/stream/auto', async (_req, res) => {
   await stateReady;
-  const result = await resolveAutoStreams({ enabled:state.sources.autoStreams === true, weekend:raceWeekend, resolver:autoResolver });
+  const result = await resolveAutoStreams({ enabled:state.sources.autoStreams === true, weekend:raceWeekend, resolver:autoResolver, isForced:()=>state.streamWindow.active === true });
   // Respect explicit owner disable/removal settings for mapped backup sources.
   result.streams = filterDisabledAutoStreams(result.streams, state.sources);
-  const window = result.window;
-  if (window.reason === 'mode-disabled') res.setHeader('Cache-Control', 'no-store');
-  else {
-    const remaining = Math.max(0, Math.floor((window.nextCheckAt - Date.now()) / 1000));
-    res.setHeader('Cache-Control', `public, max-age=${Math.min(window.active ? 600 : 60, remaining)}`);
-  }
+  // Force Live can change at any moment; do not serve a cached window after a toggle.
+  setNoStore(res);
   return res.json(result);
 });
 
