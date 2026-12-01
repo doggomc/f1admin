@@ -244,7 +244,7 @@ function parseZliveMotorsport(data) {
     return entry ? [entry] : [];
   });
 }
-// Only live F1 events, with explicitly identified French or MENA channels.
+// Include Canal+ and beIN channels when the provider lists them on a live F1 event.
 // Construct URLs ourselves; the upstream player may still report unavailable.
 function parseMatchoraF1(data, now) {
   if (!Array.isArray(data?.events)) throw Error('Invalid Matchora catalogue');
@@ -256,11 +256,16 @@ function parseMatchoraF1(data, now) {
     for (const channel of Array.isArray(event.channels) ? event.channels : []) {
       const id=String(channel?.id || ''), name=String(channel?.name || '').trim(), country=String(channel?.country || '');
       if (!/^[0-9]{1,16}$/.test(id) || channel.playing !== true || channel.dead === true || isLowQuality(`${name} ${channel.quality || ''}`)) continue;
-      let label='',lang='';
-      if (/^CANAL\+\s*SPORT$/i.test(name) && country.includes('🇫🇷')) { label='CANAL+ Sport · France'; lang='fr'; }
-      else if (/^CANAL\+$/i.test(name) && country.includes('🇫🇷')) { label='CANAL+ · France'; lang='fr'; }
+      if (!/^(?:CANAL\+|BEIN(?:\s+SPORTS?|\s+4K))(?:\b|\s|$)/i.test(name)) continue;
+      const language=String(channel.lang || '').trim();
+      const countryLabels={'🇫🇷':'France','🇵🇱':'Poland','🇹🇷':'Türkiye','🇦🇺':'Australia'};
+      const region=countryLabels[country] || '';
+      let label=name, lang=language || 'other';
+      if (/^CANAL\+\s*SPORT$/i.test(name) && region === 'France') { label='CANAL+ Sport · France'; lang=language || 'fr'; }
+      else if (/^CANAL\+$/i.test(name) && region === 'France') { label='CANAL+ · France'; lang=language || 'fr'; }
       else if (/^BEIN\s+SPORTS?\s+ENGLISH\s+2$/i.test(name)) { label='beIN Sports English 2'; lang='en'; }
-      else if (/^BEIN\s+SPORTS?\s+(?:MENA\s+)?8$/i.test(name)) { label='beIN Sports 8 · Arabic'; lang='ar'; }
+      else if (/^BEIN\s+SPORTS?\s+(?:MENA\s+)?8$/i.test(name) && /^(?:ar|arabic)$/i.test(language)) { label='beIN Sports 8 · Arabic'; lang='ar'; }
+      else if (region) label=`${name} · ${region}`;
       if (!label || seen.has(id)) continue;
       const entry=makeEntry('matchora',label,`https://matchora.st/embed/channel/${id}`,lang,'Matchora · Live');
       if (entry) { seen.add(id); out.push(entry); }
