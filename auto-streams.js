@@ -167,6 +167,22 @@ function parseBinTVEventPages(data, now) {
   }
   return out;
 }
+// Region-specific channels with documented F1 coverage; these are mixed-sport
+// 24/7 feeds, so they can show other programmes between F1 sessions.
+const F1_BROADCAST_CHANNELS = [
+  ['bein-sports-mena-8', 'beIN Sports MENA 8', 'beIN Sports 8 · Arabic', 'ar'],
+  ['bein-sports-mena-english-1', 'beIN Sports MENA English 1', 'beIN Sports English 1 · MENA', 'en'],
+  ['bein-sports-mena-english-2', 'beIN Sports MENA English 2', 'beIN Sports English 2 · MENA', 'en'],
+  ['bein-sports-english-1', 'beIN Sports English 1', 'beIN Sports English 1 · MENA', 'en'],
+  ['bein-sports-english-2', 'beIN Sports English 2', 'beIN Sports English 2 · MENA', 'en'],
+  ['bein-4k', 'beIN 4K', 'beIN 4K · MENA', 'ar'],
+  ['bein-sports-turkey-4', 'beIN Sports Turkey 4', 'beIN Sports 4 · Türkiye', 'tr'],
+  ['bein-sports-1-indonesia', 'beIN Sports 1 Indonesia', 'beIN Sports 1 · Indonesia', 'id'],
+  ['canal-plus-france', 'CANAL+ FRANCE', 'CANAL+ · France', 'fr'],
+  ['canal-sport-france', 'CANAL+ Sport FRANCE', 'CANAL+ Sport · France', 'fr'],
+  ['canal-sport-360-france', 'CANAL+ Sport 360 FRANCE', 'CANAL+ Sport 360 · France', 'fr'],
+  ['canal-formula-1-france', 'CANAL+ Formula 1 FRANCE', 'CANAL+ Formula 1 · France', 'fr'],
+];
 function parseBinTV(data) {
   const channels = Array.isArray(data?.['24/7 Channels']) ? data['24/7 Channels'] : [];
   const result = [];
@@ -195,6 +211,16 @@ function parseBinTV(data) {
       if (isLowQuality(String(stream?.Name || ''))) continue;
       const entry = makeEntry('bintv', 'SuperSport Motorsport', binTVPlayer(stream?.Iframe), 'en', 'BinTV');
       if (entry) result.push(entry);
+    }
+  }
+  for (const [, name, label, lang] of F1_BROADCAST_CHANNELS) {
+    for (const channel of channels) {
+      if (String(channel?.Name || '').trim().toLowerCase() !== name.toLowerCase() || String(channel?.Status || '').toLowerCase() !== 'live') continue;
+      for (const stream of Array.isArray(channel.Streams) ? channel.Streams : []) {
+        if (isLowQuality(String(stream?.Name || ''))) continue;
+        const entry=makeEntry('bintv',label,binTVPlayer(stream?.Iframe),lang,'BinTV · 24/7');
+        if (entry) result.push(entry);
+      }
     }
   }
   // Live F1 weekend events only. A generic Grand Prix is not enough: require a
@@ -316,6 +342,7 @@ function parseTimChannels(data) {
     ['sky-sport-f1-italia', 'Sky Sport F1 Italia', 'it'],
     ['dazn-f1', 'DAZN F1', 'es'],
     ['sky-sports-main-event', 'Sky Sports Main Event', 'en'],
+    ...F1_BROADCAST_CHANNELS.map(([slug, , label, lang]) => [slug, label, lang]),
   ];
   const rows = Array.isArray(data?.channels) ? data.channels : [];
   return channels.flatMap(([slug, label, defaultLang]) => {
