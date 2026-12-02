@@ -207,5 +207,13 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const attempted=[];
   const migrated=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{attempted.push(String(url));if(String(url).includes('api.realembeds.xyz')) throw Error('unavailable'); return {ok:true,text:async()=>String(url).includes('api.embdlol.st')?JSON.stringify({channels:[{channelname:'SkyF1',id:'old-id'}]}):String(url).includes('racinglap.net')?JSON.stringify({api:'racinglap',version:1,events:[]}):'{}'};}});
   const migratedResult=await migrated.list();assert(attempted.some(u=>u.includes('api.realembeds.xyz')) && attempted.some(u=>u.includes('api.embdlol.st')));assert.equal(migratedResult.streams.find(x=>x.provider==='embdlol').url,'https://realembeds.xyz/embed/old-id');
+  // Cancel oversized catalogues while streaming, before buffering the rest.
+  const {readBoundedCatalogue}=require('../auto-streams');
+  let cancelled=false, pulls=0;
+  const oversized=new Response(new ReadableStream({pull(controller){ pulls++; controller.enqueue(new Uint8Array(600000)); if(pulls>=10) controller.close(); },cancel(){cancelled=true;}}));
+  await assert.rejects(readBoundedCatalogue(oversized),/Catalogue too large/);
+  assert.equal(cancelled,true); assert(pulls<10);
+  assert.equal(await readBoundedCatalogue(new Response('{"ok":true}')), '{"ok":true}');
+  await assert.rejects(readBoundedCatalogue(new Response('x',{headers:{'content-length':'2000001'}})),/Catalogue too large/);
   console.log('Auto-Streams discovery, filtering, and cache checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -388,6 +388,28 @@ function withAutoControlKeys(streams) {
   return streams.map((item,i)=>({...item,controlKey:`auto-${counts.get(keys[i])>1 ? crypto.createHash('sha256').update(keys[i]+':'+item.id).digest('hex').slice(0,32) : keys[i]}`}));
 }
 
+// Bound decoded provider data while reading, not after buffering an arbitrary body.
+async function readBoundedCatalogue(response, maxBytes = 2_000_000) {
+  const length = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(length) && length > maxBytes) { try { await response.body?.cancel(); } catch {} throw Error('Catalogue too large'); }
+  if (!response.body?.getReader) {
+    // Test doubles and older implementations without a readable stream.
+    const text = await response.text();
+    if (Buffer.byteLength(text, 'utf8') > maxBytes) throw Error('Catalogue too large');
+    return text;
+  }
+  const reader = response.body.getReader(), chunks = []; let total = 0;
+  try {
+    while (true) {
+      const {done, value} = await reader.read(); if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) { try { await reader.cancel(); } catch {} throw Error('Catalogue too large'); }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks, total).toString('utf8');
+  } finally { reader.releaseLock?.(); }
+}
+
 function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, resolveDynamic = null } = {}) {
   let cached=null, expires=0, pending=null, revision=0;
   // Retain only a recent, successfully fetched EMB catalogue; never refresh its age on failures.
@@ -404,7 +426,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           const get=async (address, timeout=6500)=>{
             const response=await fetcher(address,{headers:{accept:'application/json'},signal:AbortSignal.timeout(timeout)});
             if(!response.ok)throw Error(`HTTP ${response.status}`);
-            const text=await response.text(); if(text.length>2_000_000)throw Error('Catalogue too large');
+            const text=await readBoundedCatalogue(response);
             return JSON.parse(text);
           };
           const now=Math.floor(clock()/1000);
@@ -513,4 +535,4 @@ function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
   return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && !disabled.has(item.controlKey));
 }
-module.exports={withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1};
+module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1};
