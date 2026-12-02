@@ -204,6 +204,17 @@ function parseBinTV(data) {
       if (entry) result.push(entry);
     }
   }
+  // Sky Main Event sometimes shows F1, but is a general sports channel.
+  for (const channel of channels) {
+    if (String(channel?.Name || '').trim().toLowerCase() !== 'sky sports main event' || String(channel?.Status || '').toLowerCase() !== 'live') continue;
+    for (const stream of Array.isArray(channel.Streams) ? channel.Streams : []) {
+      if (isLowQuality(String(stream?.Name || ''))) continue;
+      const name=String(stream?.Name || '').trim();
+      const label=/^(?:4k(?: hevc)?|uhd)$/i.test(name) ? `Sky Sports Main Event · ${name}` : 'Sky Sports Main Event';
+      const entry=makeEntry('bintv',label,binTVPlayer(stream?.Iframe),'en','BinTV · 24/7');
+      if (entry) result.push(entry);
+    }
+  }
   // The named 24/7 motorsport channel is general programming, not an F1-only feed.
   for (const channel of channels) {
     if (String(channel?.Name || '').trim().toLowerCase() !== 'supersport motorsport' || String(channel?.Status || '').toLowerCase() !== 'live') continue;
