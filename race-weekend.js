@@ -86,7 +86,8 @@ async function resolveAutoStreams({ enabled, weekend, resolver, clock=Date.now, 
     return { streams:[], providers:[], window, updatedAt:null };
   }
   const now = clock();
-  window = { ...window, serverTime:now, nextCheckAt:Math.min(window.end, window.nextCheckAt, Number(result.updatedAt) + REFRESH_MS) };
+  const binFailed = result.providers?.some(provider => provider.provider === 'bintv' && !provider.ok);
+  window = { ...window, serverTime:now, nextCheckAt:Math.min(window.end, window.nextCheckAt, Number(result.updatedAt) + (binFailed ? 60_000 : REFRESH_MS)) };
   return { ...result, window };
 }
 module.exports={createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH_MS,CALENDAR_TTL};

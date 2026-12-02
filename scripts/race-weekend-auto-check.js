@@ -14,6 +14,7 @@ const {createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH
  let r=await resolveAutoStreams({enabled:false,weekend,resolver,clock:()=>now});assert.equal(calls,0);assert.equal(r.window.reason,'mode-disabled');
  now=fp-3*h-1;r=await resolveAutoStreams({enabled:true,weekend,resolver,clock:()=>now});assert.equal(calls,0);assert.equal(r.window.active,false);
  now=fp;r=await resolveAutoStreams({enabled:true,weekend,resolver,clock:()=>now});assert.equal(calls,1);assert.equal(r.streams.length,1);
+ const failedBin=await resolveAutoStreams({enabled:true,weekend,resolver:{list:async()=>({streams:[],providers:[{provider:'bintv',ok:false}],updatedAt:now})},clock:()=>now});assert.equal(failedBin.window.nextCheckAt,now+60000);
  now=race+5*h;r=await resolveAutoStreams({enabled:true,weekend,resolver,clock:()=>now});assert.equal(calls,1);assert.equal(r.window.active,false);
  let errors=0;const offline=createRaceWeekend({clock:()=>fp,fallbackCalendar:null,fetcher:async()=>{errors++;throw Error('offline')}});await Promise.all([offline.getWindow(),offline.getWindow()]);await offline.getWindow();assert.equal(errors,1);assert.equal((await offline.getWindow()).reason,'schedule-unavailable');
  const fallback=createRaceWeekend({clock:()=>fp,fetcher:async()=>{throw Error('offline')}});

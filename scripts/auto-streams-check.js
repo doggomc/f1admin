@@ -20,7 +20,7 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(parseRacingLap({api:'racinglap',version:1,events:[]},now),[]);
   assert.throws(()=>parseRacingLap({events:[]},now));
   let used=[];const raceResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?racing:{events:[],streams:[],channels:[]})}}});
-  let listed=await raceResolver.list();assert.equal(used.length,13);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
+  let listed=await raceResolver.list();assert.equal(used.length,14);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
   used=[];const legacyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{}:url.includes('weelo.live/players/events')?{events:[{series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'F1 TV',stream:'abcdef',lang:'en'}]}]}:{})}}});
   listed=await legacyResolver.list();assert(used.some(x=>x.includes('weelo.live/players/events')));assert.equal(listed.providers.find(x=>x.provider==='weelo').fallback,true);assert(listed.streams.some(x=>x.provider==='weelo'&&x.label==='F1 TV'));
   used=[];const emptyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{api:'racinglap',version:1,events:[]}:{})}}});
@@ -134,7 +134,7 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.equal(parseEmb({channels:[{channelname:'skyf1_en',id:'../bad'}]}).length,0);
 
   let calls=0; const resolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{calls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{"events":[],"streams":[],"channels":[]}'}}});
-  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,13);
+  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,14);
   const wikiResolver=createAutoResolver({clock:()=>now*1000,fetcher:async()=>({ok:true,text:async()=>'{}'}),resolveDynamic:async path=>({url:path==='wikisport/1'?'https://siempreon.shop/fslivepro.php?stream=F81':''})});
   const wiki=await wikiResolver.list();assert.equal(wiki.streams.filter(x=>x.provider==='wikisport').length,1);assert.equal(wiki.streams.find(x=>x.provider==='wikisport').sourceId,'wikisport');
   assert.equal(filterDisabledAutoStreams(wiki.streams,{disabled:['wikisport']}).filter(x=>x.provider==='wikisport').length,1);
@@ -171,6 +171,27 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   embState='success'; t+=600001; response=await retained.list(); assert.equal(response.streams.filter(x=>x.provider==='embdlol').length,1);
   embState='empty'; t+=600001; response=await retained.list(); assert.equal(response.streams.filter(x=>x.provider==='embdlol').length,0);
   embState='failure'; t+=600001; response=await retained.list(); assert.equal(response.streams.filter(x=>x.provider==='embdlol').length,0);
+  // Slow BinTV gets its own 18s deadline; transient failures reuse only a
+  // recent successful catalogue and retry after a minute, never extending age.
+  let binTime=2000000, binFail=false, binSignal, binCalls=0;
+  const binResolver=createAutoResolver({clock:()=>binTime,fetcher:async (url, opts)=>{
+    if (String(url).includes('source=bintv')) {
+      binSignal=opts.signal; binCalls++;
+      if (binFail) throw Error('slow or unavailable');
+      return {ok:true,text:async()=>JSON.stringify({'24/7 Channels':[{Name:'Sky Sports F1',Status:'Live',Streams:[{Name:'English',Iframe:good}]}], 'Live Events':[]})};
+    }
+    return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{}'};
+  }});
+  let binResult=await binResolver.list(); assert.equal(binResult.streams.filter(x=>x.provider==='bintv').length,1); assert.ok(binSignal);
+  binFail=true; binTime+=600001; binResult=await binResolver.list();
+  assert.equal(binResult.providers.find(x=>x.provider==='bintv').stale,true); assert.equal(binResult.streams.filter(x=>x.provider==='bintv').length,1);
+  await binResolver.list(); assert.equal(binCalls,2); binTime+=60001; await binResolver.list(); assert.equal(binCalls,3);
+  binTime=3200000; binResult=await binResolver.list(); assert.equal(binResult.streams.filter(x=>x.provider==='bintv').length,0);
+  binFail=false; binTime+=60001; binResult=await binResolver.list(); assert.equal(binResult.streams.filter(x=>x.provider==='bintv').length,1);
+  const binReplica=createAutoResolver({clock:()=>binTime,fetcher:async()=>{throw Error('offline')}});
+  assert.equal(binReplica.adopt(binResult),true); binTime+=600001;
+  const replicaStale=await binReplica.list(); assert.equal(replicaStale.providers.find(x=>x.provider==='bintv').stale,true);
+  assert.equal(binReplica.adopt({...replicaStale,providers:replicaStale.providers.map(x=>x.provider==='bintv'?{...x,staleUntil:binTime+1200001}:x)}),false);
   // Explicit owner refresh bypasses cache; trusted replicas can adopt its result.
   let forceCalls=0, forceNow=5000000;
   const forced=createAutoResolver({clock:()=>forceNow,fetcher:async url=>{forceCalls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{}'}}});
