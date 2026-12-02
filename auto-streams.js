@@ -462,8 +462,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       // Carry forward the existing direct backup players, but include them only
       // if the player page responds. A page response does not prove playback.
       const directBackups = [
-        ['westream','WeStream F1','https://westreamf1.com/westreamf1.php'],
-        ['hakunamatata','Sky Sports','https://hakunamatata5.org/sky-main-event/clean.html']
+        ['westream','WeStream F1','https://westreamf1.com/westreamf1.php']
       ];
       const backupRows=await Promise.all(directBackups.map(async ([provider,label,url])=>{
         try { const response=await fetcher(url,{signal:AbortSignal.timeout(6000)}); if (!response.ok) throw Error('unavailable'); try { await response.body?.cancel(); } catch (_) {} return {provider,ok:true,entries:[makeEntry(provider,label,url,'en','Backup · page reachable')]}; }
@@ -481,7 +480,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
         rows.push({provider:'ehgembxe',ok:Boolean(ehg),entries:ehg?[ehg]:[]});
       }
       if (startedRevision !== revision && cached) return cached;
-      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,hakunamatata:10,ehgembxe:11};
+      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
         if (item.provider === 'strmfree' && item.url !== 'https://strmfree.st/embed/racing/skyf11080p') continue;
         unique.set(item.id,item);
@@ -512,6 +511,6 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
 }
 function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
-  return withAutoControlKeys(streams).filter(item => !disabled.has(item.controlKey));
+  return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && !disabled.has(item.controlKey));
 }
 module.exports={withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1};

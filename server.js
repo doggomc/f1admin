@@ -714,7 +714,7 @@ function storageSummary() {
   };
 }
 
-const RETIRED_COMPAT_SOURCE_IDS = new Set(['sky-uhd']);
+const RETIRED_COMPAT_SOURCE_IDS = new Set(['sky-uhd', 'sky-sports']);
 
 function adminSourcesState() {
   return { ...state.sources, disabled: [...state.sources.disabled] };

@@ -201,7 +201,7 @@ function nextConfigEvent(reader) {
     check('legacy Force Live state migrates into the admin config snapshot', dashboardConfig.body.streamWindow?.active === true && dashboardConfig.body.streamWindow?.reason === 'Migrated legacy setting');
     check('Page Control lists Other, Replays and Other streams', ['other','replays','other-streams'].every(id => dashboardConfig.body.pageList.some(page => page.id === id)));
     const sourceIds = Array.isArray(dashboardConfig.body.sourceList) ? dashboardConfig.body.sourceList.map(source => source.id) : [];
-    check('Hakuna Sky Sports uses the clean embed', require('../stream-resolver').STREAM_SOURCES.find(source => source.id === 'sky-sports')?.links?.[0]?.url === 'https://hakunamatata5.org/sky-main-event/clean.html');
+    check('Hakuna source is retired', !require('../stream-resolver').STREAM_SOURCES.some(source => source.provider === 'hakunamatata' || source.id === 'sky-sports'));
     check('previously disabled WikiSport stays disabled across all split sources', ['wikisport','wikisport-2','wikisport-3','wikisport-4','wikisport-5'].every(id => dashboardConfig.body.sources.disabled.includes(id)));
     check('retired Sky and Fly 44 source IDs are not registered', !sourceIds.includes('sky-sports-f1') && !sourceIds.includes('sky-uk-2'));
     check('local-only state is explicitly marked non-durable', dashboardConfig.body.storage?.store === 'local' && dashboardConfig.body.storage?.durable === false);

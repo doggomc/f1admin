@@ -376,7 +376,7 @@ const BULK_GROUPS = [
   ['weelo', 'Weelo'], ['weelo-stripped', 'Weelo Stripped'],
   ['ppv', 'PPV'], ['ppv-stripped', 'PPV Stripped'],
   ['strmfree', 'StreamFree'], ['cdnlivetv', 'CDN Live TV'],
-  ['ehgembxe', 'EHG'], ['hakunamatata', 'Hakuna Matata'],
+  ['ehgembxe', 'EHG'],
   ['wikisport', 'WikiSport'], ['westream', 'WeStream'],
   ['custom', 'Custom'], ['other', 'Other languages'], ['special', 'Special feeds'],
   ['all', 'Every source']
@@ -991,7 +991,7 @@ $('disableForceLive').addEventListener('click', () => {
 let detectedDraft = new Set();
 let detectedRows = [];
 let detectedFilter = 'all';
-const isDetectedBackup = item => ['cdnlive','wikisport','westream','hakunamatata','ehgembxe'].includes(item.provider);
+const isDetectedBackup = item => ['cdnlive','wikisport','westream','ehgembxe'].includes(item.provider);
 function renderDetectedStreams() {
   const rows = detectedRows.filter(item => /^auto-[a-f0-9]{32}$/.test(item.controlKey || ''));
   const enabled = item => !detectedDraft.has(item.controlKey);
