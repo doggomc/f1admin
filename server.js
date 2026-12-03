@@ -1060,6 +1060,17 @@ app.get('/api/stream/health', async (_req, res) => {
    "is the backend in step with the site": one list, published by the server, matched 1:1 with the
    chips in netlifyf1/src/app.ts. Providers that publish mirrors (strmfree) contribute their
    current ones on top of the static pool. */
+// Shared metadata cache; no video is relayed through this endpoint.
+const embedseCatalogue = require('./embedse-catalogue').createEmbedseCatalogue();
+app.get('/api/stream/embedse', async (_req, res) => {
+  try {
+    const data = await embedseCatalogue.list();
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=30');
+    setNetlifyEdgeCache(res, 30, {swr:30});
+    return res.json(data);
+  } catch { setNoStore(res); return res.status(503).json({error:'EmbedSE unavailable'}); }
+});
+
 app.get('/api/stream/auto', async (_req, res) => {
   await stateReady;
   const result = await resolveAutoStreams({ enabled:state.sources.autoStreams === true, weekend:raceWeekend, resolver:autoResolver, isForced:()=>state.streamWindow.active === true });
