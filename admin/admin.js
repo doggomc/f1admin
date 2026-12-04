@@ -1060,12 +1060,12 @@ async function loadDetectedStreams(refresh) {
   const button=$('refreshDetectedStreams'); button.disabled=true;
   setStatusLine('detectedStatus','Checking providers…');
   try {
-    const data=await api('/stream/auto-test',refresh ? {method:'POST'} : {cache:'no-store'});
+    const data=await api('/stream/auto-test', { ...(refresh ? {method:'POST'} : {cache:'no-store'}), signal: AbortSignal.timeout(45000) });
     detectedRows=Array.isArray(data.streams)?data.streams:[];
     renderDetectedStreams();
     const missed=(data.refreshDelivery||[]).filter(item=>!item.delivered);
     setStatusLine('detectedStatus', `${detectedRows.length} detected · ${new Date(data.checkedAt || Date.now()).toLocaleString()}${missed.length ? ` · Refresh failed to reach ${missed.map(x=>x.name).join(', ')}` : ''}. Playback not verified.`,missed.length?'error':'');
-  } catch(error) { setStatusLine('detectedStatus',error.message || 'Discovery unavailable.','error'); }
+  } catch(error) { setStatusLine('detectedStatus', error.name === 'TimeoutError' || error.name === 'AbortError' ? 'Provider check timed out. Please retry.' : (error.message || 'Discovery unavailable.'), 'error'); }
   finally { button.disabled=false; }
 }
 $('refreshDetectedStreams').addEventListener('click',()=>loadDetectedStreams(true));
@@ -1097,7 +1097,7 @@ $('testAutoStreams').addEventListener('click', async () => {
   button.disabled = true; results.hidden = true; results.replaceChildren();
   setStatusLine('autoTestStatus', 'Checking providers…');
   try {
-    const data = await api('/stream/auto-test', { method: 'POST', cache: 'no-store' });
+    const data = await api('/stream/auto-test', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(45000) });
     const summary = document.createElement('p'); summary.className = 'auto-test-summary';
     const streams = Array.isArray(data.streams) ? data.streams : [];
     const allowed = streams.filter(item => !item.disabledBySettings);

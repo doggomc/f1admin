@@ -8,7 +8,6 @@ const PROVIDERS = {
   strmfreeSky: 'https://strmfree.st/api/v1/sources/skyf1',
   bintv: 'https://tim-streams.com/api/channels?source=bintv',
   timstreams: 'https://tim-streams.com/api/channels',
-  zlive: 'https://zlive.st/embed/manifest.json',
   cdnlive: 'https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free',
   embdlol: 'https://api.realembeds.xyz/struct',
 };
@@ -442,6 +441,11 @@ async function readBoundedCatalogue(response, maxBytes = 2_000_000) {
   } finally { reader.releaseLock?.(); }
 }
 
+// A stalled upstream body or resolver must not keep discovery pending forever.
+function withDeadline(promise, ms) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer=setTimeout(() => reject(Error('Discovery deadline exceeded')), ms); })]).finally(() => clearTimeout(timer));
+}
 function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, resolveDynamic = null } = {}) {
   let cached=null, expires=0, pending=null, revision=0;
   // Retain only a recent, successfully fetched EMB catalogue; never refresh its age on failures.
@@ -453,14 +457,52 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
     if(pending)return pending;
     const startedRevision = revision;
     pending=(async()=>{
+      // Resolve optional backups concurrently with provider catalogues.
+      const extraFeeds=(async()=>{
+        const extras=[];
+        const ehgPending=resolveDynamic ? Promise.all(['7758','4089','5690'].map(async id=>{
+          const path=`ehgembxe/f596f98r-${id}`;
+          try { const resolved=await withDeadline(resolveDynamic(path),9000); return resolved?.url ? makeEntry('ehgembxe','Sky Sports F1 HD (EHG)',`https://ehgembxe.cfd/f596f98r-${id}`,'en','Backup · dynamic',{resolvePath:path}) : null; } catch { return null; }
+        })) : Promise.resolve([]);
+
+      // WikiSport is discovery only; resolve fixed, allowlisted pages to player URLs.
+      if (resolveDynamic) {
+        const wiki = await Promise.all([1,2,3,4,5].map(async n => {
+          try {
+            const resolved = await withDeadline(resolveDynamic(`wikisport/${n}`), 9000);
+            const url = resolved?.url || '';
+            const entry = url ? makeEntry('wikisport', `WikiSport · Stream ${n}`, url, 'en', 'WikiSport · Backup', {sourceId:n === 1 ? 'wikisport' : `wikisport-${n}`}) : null;
+            return entry;
+          } catch { return null; }
+        }));
+        extras.push({provider:'wikisport',ok:wiki.some(Boolean),entries:wiki.filter(Boolean)});
+      }
+      // Carry forward the existing direct backup players, but include them only
+      // if the player page responds. A page response does not prove playback.
+      const directBackups = [
+        ['westream','WeStream F1','https://westreamf1.com/westreamf1.php']
+      ];
+      const backupRows=await Promise.all(directBackups.map(async ([provider,label,url])=>{
+        try { const response=await withDeadline(fetcher(url,{signal:AbortSignal.timeout(6000)}),6000); if (!response.ok) throw Error('unavailable'); try { await response.body?.cancel(); } catch (_) {} return {provider,ok:true,entries:[makeEntry(provider,label,url,'en','Backup · page reachable')]}; }
+        catch { return {provider,ok:false,entries:[]}; }
+      }));
+      extras.push(...backupRows);
+      // EHG tokens expire in seconds. Discover availability here, but keep the
+      // fixed resolver path in metadata so the browser mints a fresh token on use.
+      if (resolveDynamic) {
+        const ehgCandidates=await ehgPending;
+        const ehg=ehgCandidates.find(Boolean) || null;
+        extras.push({provider:'ehgembxe',ok:Boolean(ehg),entries:ehg?[ehg]:[]});
+      }
+        return extras;
+      })();
       const rows=await Promise.all(Object.entries(PROVIDERS).map(async ([provider,url])=>{
         try {
-          const get=async (address, timeout=6500)=>{
+          const get=(address, timeout=6500)=>withDeadline((async()=>{
             const response=await fetcher(address,{headers:{accept:'application/json'},signal:AbortSignal.timeout(timeout)});
             if(!response.ok)throw Error(`HTTP ${response.status}`);
-            const text=await readBoundedCatalogue(response);
-            return JSON.parse(text);
-          };
+            return JSON.parse(await readBoundedCatalogue(response));
+          })(),timeout);
           const now=Math.floor(clock()/1000);
           if (provider === 'weelo') {
             try { return {provider,ok:true,entries:parseRacingLap(await get(url,4000),now)}; }
@@ -474,7 +516,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           } else data=await get(url, provider === 'bintv' ? 18_000 : 6500);
           if (provider === 'bintv' && Array.isArray(data?.channels)) data=normalizeBinTVChannels(data);
           if (provider === 'bintv' && !Array.isArray(data?.['24/7 Channels']) && !Array.isArray(data?.['Live Events'])) throw Error('Invalid BinTV catalogue');
-          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport})[provider](data,now);
+          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels})[provider](data,now);
           if (provider === 'bintv') {
             const eventFeeds=await Promise.allSettled([get(BINTV_EVENT_FEED,6500),get('https://tim-streams.com/api/live-upcoming',6500)]);
             try { if (eventFeeds[0].status === 'fulfilled') entries.push(...parseBinTVEventPages(eventFeeds[0].value,clock())); } catch (_) {}
@@ -505,42 +547,11 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       if (!hasSky) {
         rows.push({provider:'strmfreeFallback',ok:false,entries:[makeEntry('strmfree', 'Sky Sports F1', 'https://strmfree.st/embed/racing/skyf11080p', 'en', 'StreamFree · Status unknown', {sourceId:'sky-strmfree'})]});
       }
-      // WikiSport is discovery only; resolve fixed, allowlisted pages to player URLs.
-      if (resolveDynamic) {
-        const wiki = await Promise.all([1,2,3,4,5].map(async n => {
-          try {
-            const resolved = await resolveDynamic(`wikisport/${n}`);
-            const url = resolved?.url || '';
-            const entry = url ? makeEntry('wikisport', `WikiSport · Stream ${n}`, url, 'en', 'WikiSport · Backup', {sourceId:n === 1 ? 'wikisport' : `wikisport-${n}`}) : null;
-            return entry;
-          } catch { return null; }
-        }));
-        rows.push({provider:'wikisport',ok:wiki.some(Boolean),entries:wiki.filter(Boolean)});
-      }
-      // Carry forward the existing direct backup players, but include them only
-      // if the player page responds. A page response does not prove playback.
-      const directBackups = [
-        ['westream','WeStream F1','https://westreamf1.com/westreamf1.php']
-      ];
-      const backupRows=await Promise.all(directBackups.map(async ([provider,label,url])=>{
-        try { const response=await fetcher(url,{signal:AbortSignal.timeout(6000)}); if (!response.ok) throw Error('unavailable'); try { await response.body?.cancel(); } catch (_) {} return {provider,ok:true,entries:[makeEntry(provider,label,url,'en','Backup · page reachable')]}; }
-        catch { return {provider,ok:false,entries:[]}; }
-      }));
-      rows.push(...backupRows);
-      // EHG tokens expire in seconds. Discover availability here, but keep the
-      // fixed resolver path in metadata so the browser mints a fresh token on use.
-      if (resolveDynamic) {
-        const ehgCandidates=await Promise.all(['7758','4089','5690'].map(async id=>{
-          const path=`ehgembxe/f596f98r-${id}`;
-          try { const resolved=await resolveDynamic(path); return resolved?.url ? makeEntry('ehgembxe','Sky Sports F1 HD (EHG)',`https://ehgembxe.cfd/f596f98r-${id}`,'en','Backup · dynamic',{resolvePath:path}) : null; } catch (_) { return null; }
-        }));
-        const ehg=ehgCandidates.find(Boolean) || null;
-        rows.push({provider:'ehgembxe',ok:Boolean(ehg),entries:ehg?[ehg]:[]});
-      }
+      rows.push(...await extraFeeds);
       if (startedRevision !== revision && cached) return cached;
       const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
-        if (item.provider !== 'matchora') unique.set(item.id,item);
+        if (!['matchora','zlive'].includes(item.provider)) unique.set(item.id,item);
       }
       const streams=[...unique.values()].sort((a,b)=>(order[a.provider] ?? 9)-(order[b.provider] ?? 9) || Number(b.sourceId === 'sky-strmfree') - Number(a.sourceId === 'sky-strmfree'));
       const result={streams:withAutoControlKeys(streams.slice(0,200)), providers:rows.map(({provider,ok,entries,stale,staleUntil,fallback})=>({provider,ok,count:entries.length,...(fallback ? {fallback:true} : {}),...(stale ? {stale:true,staleUntil} : {})})), updatedAt:clock()};
@@ -561,13 +572,13 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
     const bin = result.providers.find(x=>x.provider==='bintv');
     if (bin?.stale && (!Number.isFinite(bin.staleUntil) || bin.staleUntil <= clock() || bin.staleUntil > clock()+BINTV_STALE_MAX_MS)) return false;
     if (bin?.ok) lastBinTV = {entries:result.streams.filter(x=>x.provider==='bintv'),at:result.updatedAt};
-    result={...result, streams:withAutoControlKeys(result.streams.filter(item => item.provider !== 'matchora'))};
+    result={...result, streams:withAutoControlKeys(result.streams.filter(item => !['matchora','zlive'].includes(item.provider)))};
     cached=result; revision++; expires=Math.min(clock()+ttl,result.updatedAt+ttl,emb?.stale ? emb.staleUntil : Infinity,bin?.stale ? bin.staleUntil : Infinity,bin && !bin.ok ? result.updatedAt+60_000 : Infinity); return true;
   }
   return {list,adopt};
 }
 function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
-  return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && item.provider !== 'matchora' && !disabled.has(item.controlKey));
+  return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && item.provider !== 'matchora' && item.provider !== 'zlive' && !disabled.has(item.controlKey));
 }
 module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1,parseBinTimEvents};
