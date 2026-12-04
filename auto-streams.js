@@ -220,10 +220,12 @@ function bintvTimPlayer(url) {
     return bintvWrap(`https://shoewiki.click/bintv${u.pathname}`);
   } catch { return ''; }
 }
+// Streaming-app sources such as FanCode are not TV channels and never carry the session.
+const BINTV_EVENT_SOURCE_BLOCKLIST = /fancode|sony\s*liv|netflix|paramount|hotstar|jio\s*cinema|voot|zee\s*(?:5|zest)|prime\s*video|peacock|disney/i;
 function bintvSourceEntry(playerUrl, sourceName, title, start, live) {
   const session = sessionShort(title);
   const name = String(sourceName || '').trim();
-  if (!playerUrl || !name || name.length > 100 || isLowQuality(name)) return null;
+  if (!playerUrl || !name || name.length > 100 || isLowQuality(name) || BINTV_EVENT_SOURCE_BLOCKLIST.test(name)) return null;
   const lang = /italy|italia|italian/i.test(name) ? 'it' : /\bbr\b|sportv|portuguese/i.test(name) ? 'pt' : /canal\s*\+|canal plus|auvio|rtbf|french/i.test(name) ? 'fr' : /canal|spanish|espanol/i.test(name) ? 'es' : /german|deutsch/i.test(name) ? 'de' : /arabic|bein/i.test(name) ? 'ar' : 'en';
   return makeEntry('bintv', session ? `${name} · ${session}` : name, playerUrl, lang, 'BinTV · Event', {eventSession:String(title || '').slice(0, 120), eventStart:start, bintvEvent:true, ...(live ? {eventLive:true} : {})});
 }
