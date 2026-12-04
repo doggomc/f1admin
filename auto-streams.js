@@ -9,7 +9,6 @@ const PROVIDERS = {
   bintv: 'https://tim-streams.com/api/channels?source=bintv',
   timstreams: 'https://tim-streams.com/api/channels',
   zlive: 'https://zlive.st/embed/manifest.json',
-  matchora: 'https://matchora.st/api/v1/schedule?watchable=1&live=1',
   cdnlive: 'https://api.cdnlivetv.tv/api/v1/channels/?user=cdnlivetv&plan=free',
   embdlol: 'https://api.realembeds.xyz/struct',
 };
@@ -471,7 +470,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           } else data=await get(url, provider === 'bintv' ? 18_000 : 6500);
           if (provider === 'bintv' && Array.isArray(data?.channels)) data=normalizeBinTVChannels(data);
           if (provider === 'bintv' && !Array.isArray(data?.['24/7 Channels']) && !Array.isArray(data?.['Live Events'])) throw Error('Invalid BinTV catalogue');
-          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport,matchora:parseMatchoraF1})[provider](data,now);
+          const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport})[provider](data,now);
           if (provider === 'bintv') {
             const eventFeeds=await Promise.allSettled([get(BINTV_EVENT_FEED,6500),get('https://tim-streams.com/api/live-upcoming',6500)]);
             try { if (eventFeeds[0].status === 'fulfilled') entries.push(...parseBinTVEventPages(eventFeeds[0].value,clock())); } catch (_) {}
@@ -537,7 +536,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       if (startedRevision !== revision && cached) return cached;
       const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
-        unique.set(item.id,item);
+        if (item.provider !== 'matchora') unique.set(item.id,item);
       }
       const streams=[...unique.values()].sort((a,b)=>(order[a.provider] ?? 9)-(order[b.provider] ?? 9) || Number(b.sourceId === 'sky-strmfree') - Number(a.sourceId === 'sky-strmfree'));
       const result={streams:withAutoControlKeys(streams.slice(0,200)), providers:rows.map(({provider,ok,entries,stale,staleUntil,fallback})=>({provider,ok,count:entries.length,...(fallback ? {fallback:true} : {}),...(stale ? {stale:true,staleUntil} : {})})), updatedAt:clock()};
@@ -558,13 +557,13 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
     const bin = result.providers.find(x=>x.provider==='bintv');
     if (bin?.stale && (!Number.isFinite(bin.staleUntil) || bin.staleUntil <= clock() || bin.staleUntil > clock()+BINTV_STALE_MAX_MS)) return false;
     if (bin?.ok) lastBinTV = {entries:result.streams.filter(x=>x.provider==='bintv'),at:result.updatedAt};
-    result={...result, streams:withAutoControlKeys(result.streams)};
+    result={...result, streams:withAutoControlKeys(result.streams.filter(item => item.provider !== 'matchora'))};
     cached=result; revision++; expires=Math.min(clock()+ttl,result.updatedAt+ttl,emb?.stale ? emb.staleUntil : Infinity,bin?.stale ? bin.staleUntil : Infinity,bin && !bin.ok ? result.updatedAt+60_000 : Infinity); return true;
   }
   return {list,adopt};
 }
 function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
-  return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && !disabled.has(item.controlKey));
+  return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && item.provider !== 'matchora' && !disabled.has(item.controlKey));
 }
 module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1,parseBinTimEvents};
