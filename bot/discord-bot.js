@@ -367,6 +367,25 @@ function sessionState(sess, now = Date.now(), soonMinutes = DEFAULT_SOON_MINUTES
   return null;
 }
 
+/* The store can point at a message a user deleted, or lose a marker when two
+   containers overlap. Find the session's own alert in the channel so the
+   scheduler updates it instead of leaving it stale or posting a second one.
+   Returns the newest matching message, null when the channel has none, or
+   undefined when the channel could not be read (the caller retries later). */
+async function findSessionAlert(channel, ev, sess, botUserId) {
+  if (!channel?.messages?.fetch) return undefined;
+  let messages;
+  try { messages = await channel.messages.fetch({ limit: 100 }); } catch (_) { return undefined; }
+  const want = `${ev.name}, ${sess.name}:`.toLowerCase();
+  let best = null;
+  for (const m of messages.values()) {
+    if (botUserId && m.author?.id !== botUserId) continue;
+    const hit = [...(m.attachments?.values?.() || [])].some(a => String(a.description || '').toLowerCase().startsWith(want));
+    if (hit && (!best || Number(m.createdTimestamp) > Number(best.createdTimestamp))) best = m;
+  }
+  return best;
+}
+
 /* Strict when a slug is given (a typo must fail loudly, not silently
    post a different session); convenient when it is not. */
 function findSession(round, sessionSlug, now = Date.now()) {
@@ -984,14 +1003,19 @@ function start(deps) {
         const keyLive = `${base}:live`;
         const keyEnded = `${base}:ended`;
         const targetKey = state === 'soon' ? keySoon : state === 'live' ? keyLive : keyEnded;
-        if (st.sent[targetKey]) continue;
+        // ENDED keeps trying until the update lands, so a stale marker cannot
+        // leave the kept live message un-updated. Bounded so it never spams.
+        const handled = (key) => state === 'ended'
+          ? Boolean(st.sent[key] && (st.sent[key].done || (st.sent[key].attempts || 0) >= 8))
+          : Boolean(st.sent[key]);
+        if (handled(targetKey)) continue;
 
         // Refresh from durable storage before acting so an overlapping Render
         // container or second bot process sees any marker already persisted.
         const refreshed = await store.load({ refresh: true });
         st = refreshed.guilds[guildId] || st;
         if (!st.sent) st.sent = {};
-        if (st.sent[targetKey]) continue;
+        if (handled(targetKey)) continue;
 
         if (state === 'soon' && !st.sent[keySoon]) {
           const claim = await store.claimAlert(guildId, keySoon);
@@ -1033,6 +1057,19 @@ function start(deps) {
               }
             }
             if (!liveMsgId) {
+              // The stored message is gone or was never recorded: reuse the
+              // session's own alert if it is still in the channel.
+              const existing = await findSessionAlert(channel, ev, sess, client.user?.id);
+              if (existing) {
+                try {
+                  const edited = await channel.messages.edit(existing.id, await imageAlertPayload(ev, sess, 'live', st.alerts.roleId, { siteUrl: deps.siteUrl, edit: true }));
+                  liveMsgId = (edited && edited.id) || existing.id;
+                } catch (editErr) {
+                  if (Number(editErr && editErr.code) !== 10008) throw editErr;
+                }
+              }
+            }
+            if (!liveMsgId) {
               const msg = await channel.send(await imageAlertPayload(ev, sess, 'live', st.alerts.roleId, { siteUrl: deps.siteUrl, ping: true }));
               liveMsgId = msg.id;
             }
@@ -1045,21 +1082,46 @@ function start(deps) {
           }
         }
 
-        if (state === 'ended' && !st.sent[keyEnded]) {
+        if (state === 'ended') {
+          // ENDED only edits the session's own message, it never posts, so a
+          // claim held by an overlapping container — or left behind by an
+          // earlier pass whose edit failed — must not leave the kept live
+          // message un-updated. The edit is idempotent, so both may run it.
           const claim = await store.claimAlert(guildId, keyEnded);
-          if (!claim.acquired) {
-            await store.load({ refresh: true });
-            continue;
-          }
-          // Record first so a deleted message never retry-spams the channel.
-          const existingId = (st.sent[keyLive] && st.sent[keyLive].messageId) || (st.sent[keySoon] && st.sent[keySoon].messageId);
-          st.sent[keyEnded] = { messageId: existingId || 'none', at: now };
-          if (existingId && existingId !== 'none') {
+          if (!claim.acquired) await store.load({ refresh: true });
+          const marker = st.sent[keyEnded] || {};
+          const storedId = (st.sent[keyLive] && st.sent[keyLive].messageId) || (st.sent[keySoon] && st.sent[keySoon].messageId) || marker.messageId;
+          const endPayload = async () => imageAlertPayload(ev, sess, 'end', st.alerts.roleId, { siteUrl: deps.siteUrl, edit: true, peakViewers: await sessionViewerPeak(ev, sess) });
+          let targetId = storedId && storedId !== 'none' ? storedId : null;
+          let done = false;
+          if (targetId) {
             try {
-              await channel.messages.edit(existingId, await imageAlertPayload(ev, sess, 'end', st.alerts.roleId, { siteUrl: deps.siteUrl, edit: true, peakViewers: await sessionViewerPeak(ev, sess) }));
+              await channel.messages.edit(targetId, await endPayload());
+              done = true;
               log(`ended alert: ${ev.slug}/${sess.slug}`);
-            } catch (e) { log('ended edit failed (message gone?):', e.message); }
+            } catch (e) {
+              if (Number(e && e.code) !== 10008) log('ended edit failed:', e.message);
+            }
           }
+          if (!done) {
+            // The tracked message is gone or was never recorded: update the
+            // session's own alert if it is still in the channel.
+            const existing = await findSessionAlert(channel, ev, sess, client.user?.id);
+            if (existing) {
+              try {
+                await channel.messages.edit(existing.id, await endPayload());
+                done = true;
+                targetId = existing.id;
+                log(`ended alert: ${ev.slug}/${sess.slug}`);
+              } catch (e) { log('ended edit failed:', e.message); }
+            } else if (existing === null) {
+              // Nothing left in the channel: a user removed it, so never repost.
+              done = true;
+              targetId = null;
+            }
+          }
+          st.sent[keyEnded] = { messageId: targetId || 'none', at: now, done, attempts: (marker.attempts || 0) + 1 };
+          if (!done) await claim.release();
           await store.save();
         }
       }
@@ -1436,7 +1498,7 @@ function start(deps) {
 module.exports = {
   start,
   _test: {
-    driverPanelEmbed, gridPanelPayload, alertsPanelEmbed, sessionEmbed, websitePayload, testAlertPayload, imageAlertPayload,
+    driverPanelEmbed, gridPanelPayload, alertsPanelEmbed, sessionEmbed, websitePayload, testAlertPayload, imageAlertPayload, findSessionAlert,
     gridRows, teamRows, teamPanelPayload, TEAM_EMOJIS, ensureTeamEmojis, mapTeamRoles, changeTeamRole, alertsRow, alertsPanelPayload,
     nextSession, liveSession, sessionState, findSession, presenceActivity,
     parseTicketStaffRoleIds, DEFAULT_TICKET_STAFF_ROLE_IDS, registerSlashCommands, FREEF1_GUILD_ID,

@@ -67,6 +67,29 @@ check('session-alert scheduler deduplicates across overlapping instances and edi
   /store\.load\(\{\s*refresh:\s*true\s*\}\)/.test(bot) &&
   /channel\.messages\.edit\(soonMsgId/.test(bot) &&
   /10008/.test(bot));
+check('session alerts recover the session\'s own message when the stored id is stale',
+  (bot.match(/findSessionAlert\(channel, ev, sess/g) || []).length === 3 &&
+  /st\.sent\[keyEnded\] = \{ messageId: targetId \|\| 'none', at: now, done,/.test(bot) &&
+  /if \(!claim\.acquired\) await store\.load\(\{ refresh: true \}\);/.test(bot));
+(async () => {
+  const { _test: botTest } = require('../bot/discord-bot');
+  const ev = { name: 'Abu Dhabi Grand Prix' }, sess = { name: 'Practice 2' };
+  const msg = (id, description, ts, author = 'bot1') => ({ id, author: { id: author }, createdTimestamp: ts, attachments: new Map([['a', { description }]]) });
+  const channel = (list, unreadable = false) => ({ messages: { fetch: async () => { if (unreadable) throw Object.assign(new Error('Missing Access'), { code: 50001 }); return new Map(list.map(m => [m.id, m])); } } });
+  const found = await botTest.findSessionAlert(channel([
+    msg('1', 'Abu Dhabi Grand Prix, Practice 1: starting soon', 10),
+    msg('2', 'Abu Dhabi Grand Prix, Practice 2: starting soon', 20),
+    msg('3', 'Abu Dhabi Grand Prix, Practice 2: live now', 30),
+    msg('4', 'Abu Dhabi Grand Prix, Practice 2: live now', 40, 'someone-else'),
+  ]), ev, sess, 'bot1');
+  check('recovery picks the newest own alert for that session only', found && found.id === '3');
+  check('recovery reports an empty channel as null', await botTest.findSessionAlert(channel([msg('1', 'Abu Dhabi Grand Prix, Practice 1: starting soon', 10)]), ev, sess, 'bot1') === null);
+  check('recovery reports an unreadable channel as undefined so the caller retries', await botTest.findSessionAlert(channel([], true), ev, sess, 'bot1') === undefined);
+  const failed = results.filter(r => !r.pass);
+  for (const r of results) console.log(`${r.pass ? '  ok ' : ' FAIL '} ${r.label}${r.detail ? ' — ' + r.detail : ''}`);
+  console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+  process.exit(failed.length ? 1 : 0);
+})();
 const { _test: botTest } = require('../bot/discord-bot');
 const grid = botTest.driverPanelEmbed('https://freef1-live.vercel.app');
 const gridButtons = botTest.gridRows({ emojiIds: { '51': '123456789012345678' } }).flatMap(row => row.toJSON().components);
