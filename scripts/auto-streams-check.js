@@ -251,5 +251,22 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.equal(cancelled,true); assert(pulls<10);
   assert.equal(await readBoundedCatalogue(new Response('{"ok":true}')), '{"ok":true}');
   await assert.rejects(readBoundedCatalogue(new Response('x',{headers:{'content-length':'2000001'}})),/Catalogue too large/);
+  // Detected Streams must show only the current session; future sessions stay hidden.
+  const {focusAutoStreams}=require('../auto-streams');
+  const fp1=Date.parse('2026-12-04T09:30:00Z'), fp2=Date.parse('2026-12-04T13:00:00Z');
+  const focusRows=[
+    {id:'a',provider:'ppv',label:'Abu Dhabi Grand Prix - Practice 1',eventSession:'Abu Dhabi Grand Prix - Practice 1',eventStart:fp1},
+    {id:'b',provider:'ppv',label:'Abu Dhabi Grand Prix - Practice 2',eventSession:'Abu Dhabi Grand Prix - Practice 2',eventStart:fp2},
+    {id:'c',provider:'ppv',label:'Abu Dhabi Grand Prix - Race',eventSession:'Abu Dhabi Grand Prix - Race',eventStart:Date.parse('2026-12-06T13:00:00Z')},
+    {id:'d',provider:'bintv',label:'Sky Sports F1',eventSession:''},
+    {id:'e',provider:'bintv',label:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 2',eventSession:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 2',eventStart:fp2},
+    {id:'f',provider:'ppv',label:'24/7 F1',alwaysLive:true},
+    {id:'g',provider:'weelo',label:'Mystery feed',eventSession:'Unknown session',eventStart:Date.parse('2026-12-05T14:00:00Z')},
+  ];
+  const nowFp1=focusAutoStreams(focusRows,{slug:'fp1',name:'Practice 1',start:fp1,end:fp1+75*60000});
+  assert.deepEqual(nowFp1.map(x=>x.id),['a','d','f']);
+  const nowFp2=focusAutoStreams(focusRows,{slug:'fp2',name:'Practice 2',start:fp2,end:fp2+75*60000});
+  assert.deepEqual(nowFp2.map(x=>x.id),['b','d','e','f']);
+  assert.deepEqual(focusAutoStreams(focusRows,null),focusRows);
   console.log('Auto-Streams discovery, filtering, and cache checks passed');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -12,6 +12,36 @@ const PROVIDERS = {
   embdlol: 'https://api.realembeds.xyz/struct',
 };
 const isF1 = value => /(?:\bf\s*1\b|\bformula\s*1\b|\bskyf1\b)/i.test(String(value || ''));
+function autoSessionSlug(value) {
+  const text = String(value || '').toLowerCase().replace(/[_/]+/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!text) return '';
+  if (/\b(?:sprint\s*(?:qualifying|shootout)|sprint\s*q|shootout)\b/.test(text)) return 'sprint-qualifying';
+  if (/\b(?:free\s*)?practice\s*1\b|\bfp\s*1\b/.test(text)) return 'fp1';
+  if (/\b(?:free\s*)?practice\s*2\b|\bfp\s*2\b/.test(text)) return 'fp2';
+  if (/\b(?:free\s*)?practice\s*3\b|\bfp\s*3\b/.test(text)) return 'fp3';
+  if (/\b(?:qualifying|quali)\b/.test(text)) return 'qualifying';
+  if (/\bsprint\b/.test(text)) return 'sprint';
+  if (/\brace\b/.test(text)) return 'race';
+  return '';
+}
+function focusAutoStreams(streams, focus) {
+  const focusSlug = autoSessionSlug(focus?.slug || focus?.name || '');
+  const focusStart = Number(focus?.start);
+  const focusEnd = Number(focus?.end);
+  if (!focusSlug) return streams;
+  return streams.filter((item) => {
+    if (!item || item.alwaysLive === true) return true;
+    const eventStart = Number(item.eventStart);
+    const timeMatch = Number.isFinite(eventStart) && Number.isFinite(focusStart) && Number.isFinite(focusEnd)
+      && eventStart >= focusStart - 30 * 60_000 && eventStart < focusEnd + 30 * 60_000;
+    const slug = autoSessionSlug(item.eventSession || item.label || '');
+    if (slug) return slug === focusSlug || timeMatch;
+    if (timeMatch) return true;
+    // Session-specific rows with an unrecognised name are not safe to show.
+    if (item.eventSession) return false;
+    return true;
+  });
+}
 const isLowQuality = value => /(?:^|[^a-z0-9])(?:360|480|540)p(?:$|[^a-z0-9])|(?:^|[^a-z0-9])sd(?:$|[^a-z0-9])/i.test(String(value || '').replace(/_/g, ' '));
 const otherLang = value => { const s = String(value || '').trim().toLowerCase(); return Boolean(s && !/^(en|eng|english|en[-_][a-z]+)$/.test(s)); };
 function safeUrl(value, hosts) {
@@ -90,7 +120,7 @@ function parsePpv(data, now) {
       const language = ({ it: 'IT', de: 'DE' })[locale];
       const displayTag = language && /\bsky\s+sports?\b/i.test(tag) && !new RegExp(`(?:^|[^a-z])${language}(?:$|[^a-z])`, 'i').test(tag)
         ? `${tag.slice(0, 35).trimEnd()} · ${language}` : tag;
-      const entry = makeEntry('ppv', row.name || item.name, url, row.locale || item.locale, displayTag, {eventSession:String(item.name || '').trim().slice(0,120), ...(item.always_live === 1 || item.always_live === true || group.always_live === true ? {alwaysLive:true} : {}), ...(sdUrl ? {sdUrl} : {}), ...(sd ? {quality:'SD'} : {})});
+      const entry = makeEntry('ppv', row.name || item.name, url, row.locale || item.locale, displayTag, {eventSession:String(item.name || '').trim().slice(0,120), ...(Number.isFinite(Number(item.starts_at)) ? {eventStart:Number(item.starts_at) * 1000} : {}), ...(Number.isFinite(Number(item.ends_at)) ? {eventEnd:Number(item.ends_at) * 1000} : {}), ...(item.always_live === 1 || item.always_live === true || group.always_live === true ? {alwaysLive:true} : {}), ...(sdUrl ? {sdUrl} : {}), ...(sd ? {quality:'SD'} : {})});
       if (entry) result.push(entry);
     }
   }
@@ -162,7 +192,7 @@ function parseBinTVEventPages(data, now) {
     const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,130);
     if (!slug) continue;
     const key=slug+'-'+new Date(start).toISOString().slice(0,10).replace(/-/g,'');
-    const entry=makeEntry('bintv',name,`https://bintvccs.pages.dev/?src=${key}`,'en','BinTV · Event');
+    const entry=makeEntry('bintv',name,`https://bintvccs.pages.dev/?src=${key}`,'en','BinTV · Event',{eventSession:name.slice(0,120), eventStart:start});
     if (entry) out.push(entry);
   }
   return out;
@@ -184,7 +214,7 @@ function parseBinTimEvents(data, now) {
         if(u.protocol!=='https:' || u.hostname!=='shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) continue;
         const id=Buffer.from(`https://shoewiki.click/bintv${u.pathname}`).toString('base64url');
         const lang=/\b(?:spanish|italian|german|french|arabic|portuguese)\b/i.test(name)?'other':'en';
-        const entry=makeEntry('bintv',name,`https://bintv-sources.pages.dev/?id=${id}`,lang,/\b(?:4k|uhd)\b/i.test(name)?'4K':'BinTV · Event',{eventSession:title.slice(0,120)});
+        const entry=makeEntry('bintv',name,`https://bintv-sources.pages.dev/?id=${id}`,lang,/\b(?:4k|uhd)\b/i.test(name)?'4K':'BinTV · Event',{eventSession:title.slice(0,120), eventStart:start});
         if(entry) {entry.id=`auto-bintv-${crypto.createHash('sha256').update(`bintv:${entry.url}:${title.toLowerCase()}`).digest('hex').slice(0,16)}`;result.push(entry);}
       } catch (_) { /* ignore malformed player */ }
     }
@@ -581,4 +611,4 @@ function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
   return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && item.provider !== 'matchora' && item.provider !== 'zlive' && !disabled.has(item.controlKey));
 }
-module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1,parseBinTimEvents};
+module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,focusAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1,parseBinTimEvents};

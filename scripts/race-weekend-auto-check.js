@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH_MS}=require('../race-weekend');
 (async()=>{
  const h=3600000, fp=Date.parse('2026-11-06T15:30:00Z'), race=Date.parse('2026-11-08T17:00:00Z');
- const fixture={MRData:{RaceTable:{Races:[{raceName:'Brazil',date:'2026-11-08',time:'17:00:00Z',FirstPractice:{date:'2026-11-06',time:'15:30:00Z'}},{raceName:'Missing practice',date:'2026-11-15',time:'17:00:00Z'}]}}};
+ const fixture={MRData:{RaceTable:{Races:[{raceName:'Brazil',date:'2026-11-08',time:'17:00:00Z',FirstPractice:{date:'2026-11-06',time:'15:30:00Z'},SecondPractice:{date:'2026-11-06',time:'19:00:00Z'},Qualifying:{date:'2026-11-07',time:'14:00:00Z'}},{raceName:'Missing practice',date:'2026-11-15',time:'17:00:00Z'}]}}};
  const windows=parseWeekendWindows(fixture);assert.equal(windows.length,1);assert.equal(windows[0].start,fp-3*h);assert.equal(windows[0].end,race+5*h);
  assert.equal(windowAt(windows,fp-3*h-1).active,false);assert.equal(windowAt(windows,fp-3*h).active,true);
  assert.equal(windowAt(windows,race+5*h-1).active,true);assert.equal(windowAt(windows,race+5*h).active,false);
@@ -21,5 +21,14 @@ const {createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH
  const fallbackWindow=await fallback.getWindow(); assert.equal(fallbackWindow.active,true); assert.equal(fallbackWindow.race,'Brazilian Grand Prix'); assert.equal(fallbackWindow.scheduleSource,'bundled');
  const wrongYear=createRaceWeekend({clock:()=>Date.parse('2027-01-01T00:00:00Z'),fetcher:async()=>{throw Error('offline')}});
  assert.equal((await wrongYear.getWindow()).reason,'schedule-unavailable');
+ // The window carries the session the cockpit and Detected Streams should show right now.
+ const {chooseFocusSession}=require('../race-weekend');
+ const live=windowAt(windows,fp-60*60000); assert.equal(live.focusSession.slug,'fp1'); assert.equal(live.focusSession.race,'Brazil');
+ const gap=windowAt(windows,fp+80*60000); assert.equal(gap.focusSession.slug,'fp2');
+ const afterRace=windowAt(windows,race+2*h); assert.equal(afterRace.focusSession.slug,'race');
+ assert.equal(chooseFocusSession([],fp),null);
+ const sprintFixture={MRData:{RaceTable:{Races:[{raceName:'Sprint weekend',date:'2026-05-02',time:'16:00:00Z',FirstPractice:{date:'2026-05-01',time:'12:30:00Z'},SprintQualifying:{date:'2026-05-01',time:'16:30:00Z'},Sprint:{date:'2026-05-02',time:'12:00:00Z'},Qualifying:{date:'2026-05-02',time:'09:00:00Z'}}]}}};
+ const sprintWindows=parseWeekendWindows(sprintFixture); assert.deepEqual(sprintWindows[0].sessions.map(x=>x.slug),['fp1','sprint-qualifying','qualifying','sprint','race']);
+ assert.equal(windowAt(sprintWindows,Date.parse('2026-05-01T16:45:00Z')).focusSession.slug,'sprint-qualifying');
  console.log('Weekend boundaries, failure-safe gating, refresh and shared calendar passed');
 })().catch(e=>{console.error(e);process.exit(1)});

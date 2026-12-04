@@ -1,5 +1,5 @@
 'use strict';
-const { createAutoResolver, filterDisabledAutoStreams } = require('./auto-streams');
+const { createAutoResolver, filterDisabledAutoStreams, focusAutoStreams } = require('./auto-streams');
 const { createRaceWeekend, resolveAutoStreams } = require('./race-weekend');
 const raceWeekend = createRaceWeekend();
 
@@ -1074,8 +1074,7 @@ app.get('/api/stream/embedse', async (_req, res) => {
 app.get('/api/stream/auto', async (_req, res) => {
   await stateReady;
   const result = await resolveAutoStreams({ enabled:state.sources.autoStreams === true, weekend:raceWeekend, resolver:autoResolver, isForced:()=>state.streamWindow.active === true });
-  // Respect explicit owner disable/removal settings for mapped backup sources.
-  result.streams = filterDisabledAutoStreams(result.streams, state.sources);
+  result.streams = filterDisabledAutoStreams(focusAutoStreams(result.streams, result.window?.focusSession), state.sources);
   // Force Live can change at any moment; do not serve a cached window after a toggle.
   setNoStore(res);
   return res.json(result);
@@ -1626,6 +1625,11 @@ const runAutoStreamsTest = singleFlight(async () => {
   const resolver = require('./stream-resolver').createStreamResolver();
   return createAutoResolver({ resolveDynamic: path => resolver.resolveDynamic(path) }).list();
 });
+const currentAutoFocus = singleFlight(async () => (await raceWeekend.getWindow()).focusSession || null);
+const focusForDisplay = async (result) => {
+  const focus = await currentAutoFocus();
+  return { ...result, streams: focusAutoStreams(Array.isArray(result?.streams) ? result.streams : [], focus), focusSession: focus };
+};
 // Explicit owner action: refresh discovery once, then deliver the result to configured replicas.
 const refreshAutoStreamsFromAdmin = singleFlight(() => autoResolver.list({force:true}));
 app.post('/admin/api/stream/auto-test', async (_req, res) => {
@@ -1634,8 +1638,9 @@ app.post('/admin/api/stream/auto-test', async (_req, res) => {
     await stateReady;
     const result = await refreshAutoStreamsFromAdmin();
     const delivery = CONTROL_ROLE === 'headquarters' ? await require('./headquarters').publishAutoStreams(HQ_PUSH_TARGETS, HQ_PUSH_SECRET, result) : [];
-    const allowedIds = new Set(filterDisabledAutoStreams(result.streams, state.sources).map(item => item.id));
-    res.json({providers:result.providers,streams:result.streams.map(item=>({...item,disabledBySettings:!allowedIds.has(item.id)})),checkedAt:result.updatedAt,refreshed:true,refreshDelivery:delivery,refreshTargetsRequired:CONTROL_ROLE === 'headquarters'});
+    const displayResult = await focusForDisplay(result);
+    const allowedIds = new Set(filterDisabledAutoStreams(displayResult.streams, state.sources).map(item => item.id));
+    res.json({providers:result.providers,streams:displayResult.streams.map(item=>({...item,disabledBySettings:!allowedIds.has(item.id)})),checkedAt:result.updatedAt,refreshed:true,focusSession:displayResult.focusSession,refreshDelivery:delivery,refreshTargetsRequired:CONTROL_ROLE === 'headquarters'});
   } catch { res.status(503).json({error:'Could not refresh Auto-Streams.'}); }
 });
 // Save individual discovered-feed visibility independently of legacy manual IDs.
@@ -1653,8 +1658,9 @@ app.get('/admin/api/stream/auto-test', async (_req, res) => {
   try {
     await stateReady;
     const result = await runAutoStreamsTest();
-    const allowedIds = new Set(filterDisabledAutoStreams(result.streams, state.sources).map(item => item.id));
-    res.json({ providers: result.providers, streams: result.streams.map(item => ({ ...item, disabledBySettings: !allowedIds.has(item.id) })), checkedAt: result.updatedAt, simulated: true });
+    const displayResult = await focusForDisplay(result);
+    const allowedIds = new Set(filterDisabledAutoStreams(displayResult.streams, state.sources).map(item => item.id));
+    res.json({ providers: result.providers, streams: displayResult.streams.map(item => ({ ...item, disabledBySettings: !allowedIds.has(item.id) })), checkedAt: result.updatedAt, focusSession: displayResult.focusSession, simulated: true });
   } catch {
     res.status(503).json({ error: 'Unable to test Auto-Streams right now.' });
   }
