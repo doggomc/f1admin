@@ -274,6 +274,8 @@ function parseEmb(data) {
   // Explicit current channel aliases plus historical race-prefixed F1 names.
   // Do not infer that a generic Sky Sports or motorsport channel is F1.
   const aliases = {
+    f1skynz: ['F1 · Sky NZ', 'en'], f1fox506: ['F1 · Fox Sports 506', 'en'], f1fox4k: ['F1 · Fox Sports 4K', 'en'],
+    f1deu: ['F1 · German', 'de'], f1ita: ['F1 · Italian', 'it'], f1esp: ['F1 · Spanish', 'es'],
     skyf1: ['Sky Sports F1', 'en'], skyf1en: ['Sky Sports F1', 'en'], skyf1uk: ['Sky Sports F1', 'en'], f1atvp: ['Apple TV', 'en'], f1atv: ['Apple TV', 'en'], f1appletv: ['Apple TV', 'en'],
     daznf1: ['DAZN F1', 'es'], dznf1: ['DAZN F1', 'es'], deuf1: ['F1 · German', 'de'], espf1: ['F1 · Spanish', 'es'], itaf1: ['F1 · Italian', 'it'], daznf1hd: ['DAZN F1', 'es'], skyf1de: ['Sky F1 · DE', 'de'],
     skyf1it: ['Sky F1 · IT', 'it'], skyeventit: ['Sky Event IT', 'it'], skyeventit2: ['Sky Event IT 2', 'it'], skyf1uhd: ['Sky F1 UHD', 'en'],

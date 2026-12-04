@@ -122,6 +122,12 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(freshEmb.map(x=>x.label),['Sky Sports F1','Fox Sports 506','Apple TV','DAZN F1','F1 UHD','F1 · German','F1 · Spanish','F1 · Italian']);
   assert.deepEqual(freshEmb.map(x=>x.tab),['en','en','en','other','en','other','other','other']);
   assert.deepEqual(freshEmb.map(x=>x.url),freshNames.map((_,i)=>`https://realembeds.xyz/embed/current-${i}`));
+  // Provider's current December catalogue: distinguish the Fox 506 and 4K feeds.
+  const decemberNames=['F1SkyNZ','F1-FOX506','F1-FOX4K','F1-DEU','F1-ITA','F1-ATVP','F1-ESP'];
+  const decemberEmb=parseEmb({channels:decemberNames.map((channelname,i)=>({channelname,id:`december-${i}`}))});
+  assert.deepEqual(decemberEmb.map(x=>x.label),['F1 · Sky NZ','F1 · Fox Sports 506','F1 · Fox Sports 4K','F1 · German','F1 · Italian','Apple TV','F1 · Spanish']);
+  assert.deepEqual(decemberEmb.map(x=>x.tab),['en','en','en','other','other','en','other']);
+  assert.deepEqual(decemberEmb.map(x=>x.url),decemberNames.map((_,i)=>`https://realembeds.xyz/embed/december-${i}`));
   const sdOnly = parseEmb({channels:[{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(sdOnly.length,1); assert.equal(sdOnly[0].quality,'SD');
   const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].sdUrl,'https://realembeds.xyz/embed/sd');
   const skyEvents = parseEmb({channels:[{channelname:'skyeventit',id:'event-a'},{channelname:'skyeventit2',id:'event-b'}]});
