@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport } = require('../auto-streams');
+const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport, parseMatchoraF1 } = require('../auto-streams');
 (async () => {
   const now=100000;
   const weelo=parseWeelo({events:[{series_key:'f2',start:now,end:now+30,channels:[{name:'F2',stream:'abcdef'}]}, {series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'International Feed',stream:'abcdef',lang:'EN'}, {name:'Charles Leclerc',stream:'xyzdef',lang:'FR'}]}]},now);
@@ -99,6 +99,9 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(eventList.map(x=>x.label),['Apple TV','Sky Sports F1','DAZN F1']);
   assert.equal(eventList[0].tag,'4K'); assert.equal(eventList[0].tab,'en'); assert.equal(eventList[2].tab,'other');
   assert.equal(eventList[0].eventSession,'Heineken Las Vegas Grand Prix - Race');
+  const allBin = parseBinTV({'24/7 Channels':[{Name:'Sky Sports F1',Status:'Live',Streams:[{Name:'French',Iframe:good},{Name:'SD | English',Iframe:good}]}], 'Live Events':[{Name:'Formula 1 Abu Dhabi Grand Prix - Race',Category:'Motorsport',Status:'Live',Streams:[{Name:'CANAL+ Sport',Iframe:rotated},{Name:'SD | Bad',Iframe:good}]}]});
+  assert.deepEqual(allBin.map(x=>x.label),['Sky Sports F1 · French','CANAL+ Sport']);
+  assert.equal(allBin[0].tab,'other');
   const emb=parseEmb({channels:[{channelname:'f1frisky',id:'abc'},{channelname:'f1friesp',id:'def'}, {channelname:'f1fri540p',id:'x'}, {channelname:'football',id:'xyz'}]});assert.equal(emb.length,2);assert.equal(emb[1].tab,'other');
   const currentEmb = parseEmb({channels: ['skyf1_en','f1_appletv','daznf1_hd','skyf1de','skyf1it','skyf1uhd','ssmotorsport_sd','Sky Sport Event 1','skyf1_540p'].map((channelname,i)=>({channelname,id:`id-${i}`}))});
   assert.equal(currentEmb.length,6);
@@ -128,6 +131,9 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(decemberEmb.map(x=>x.label),['F1 · Sky NZ','F1 · Fox Sports 506','F1 · Fox Sports 4K','F1 · German','F1 · Italian','Apple TV','F1 · Spanish']);
   assert.deepEqual(decemberEmb.map(x=>x.tab),['en','en','en','other','other','en','other']);
   assert.deepEqual(decemberEmb.map(x=>x.url),decemberNames.map((_,i)=>`https://realembeds.xyz/embed/december-${i}`));
+  const matchoraAll=parseMatchoraF1({events:[{sport:'Formula 1',league:'F1',home:'Grand Prix',live:true,kickoff:now-100,channels:[{id:'100',name:'Sky Sports F1',playing:true,lang:'en'},{id:'101',name:'CANAL+ Sport',country:'🇫🇷',playing:true},{id:'102',name:'Offline',playing:false},{id:'103',name:'SD | Alternative',playing:true}]},{sport:'Football',home:'Example',live:true,kickoff:now-100,channels:[{id:'104',name:'Other',playing:true}]}]},now);
+  assert.deepEqual(matchoraAll.map(x=>x.label),['Sky Sports F1','CANAL+ Sport · France']);
+  assert.deepEqual(matchoraAll.map(x=>x.url),['https://matchora.st/embed/channel/100','https://matchora.st/embed/channel/101']);
   const sdOnly = parseEmb({channels:[{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(sdOnly.length,1); assert.equal(sdOnly[0].quality,'SD');
   const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].sdUrl,'https://realembeds.xyz/embed/sd');
   const skyEvents = parseEmb({channels:[{channelname:'skyeventit',id:'event-a'},{channelname:'skyeventit2',id:'event-b'}]});
@@ -151,7 +157,8 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert(!require('../stream-resolver').STREAM_SOURCES.some(s=>s.provider==='hakunamatata' || s.id==='sky-sports'));
   assert(!timList.some(s=>s.provider==='hakunamatata')); 
   const permanentSky = await createAutoResolver({clock:()=>now*1000,fetcher:async url=>({ok:true,text:async()=>String(url).includes('/api/v1/streams') && String(url).includes('strmfree') ? JSON.stringify({streams:[{name:'F1 Other',iframe:'https://strmfree.st/embed/racing/other'}]}) : '{}'})}).list();
-  assert.equal(permanentSky.streams.filter(x=>x.provider==='strmfree').length,1);
+  assert.equal(permanentSky.streams.filter(x=>x.provider==='strmfree').length,2);
+  assert(permanentSky.streams.some(x=>x.url==='https://strmfree.st/embed/racing/other'));
   assert.equal(permanentSky.streams[0].sourceId,'sky-strmfree');
   assert.equal(permanentSky.streams[0].url,'https://strmfree.st/embed/racing/skyf11080p');
   assert.equal(permanentSky.streams[0].tag,'StreamFree · Status unknown');

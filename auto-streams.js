@@ -106,7 +106,9 @@ function parseStrmfree(data) {
     for (const source of entries) {
       if (!source || typeof source !== 'object' || source.live === false) continue;
       const url = safeUrl(source.url || source.iframe || source.embed_url, ['strmfree.st','streamfree.top']);
-      if (!url || isLowQuality(`${source.quality || ''} ${url}`) || !new URL(url).pathname.startsWith('/embed/')) continue;
+      if (!url || isLowQuality(`${source.quality || ''} ${url}`)) continue;
+      const parsed = new URL(url);
+      if (parsed.port || parsed.search || parsed.hash || !/^\/embed\/[a-z0-9-]{1,40}\/[a-z0-9_%.-]{1,180}$/i.test(parsed.pathname) || parsed.pathname.includes('..')) continue;
       const entry = makeEntry('strmfree', source.broadcast || source.name || row.name, url, source.lang || source.language, source.quality || 'StreamFree', url === 'https://strmfree.st/embed/racing/skyf11080p' ? {sourceId:'sky-strmfree'} : {});
       if (entry) result.push(entry);
     }
@@ -190,8 +192,8 @@ function parseBinTV(data) {
     if (String(channel?.Name || '').trim().toLowerCase() !== 'sky sports f1' || String(channel.Status || '').toLowerCase() !== 'live') continue;
     for (const stream of Array.isArray(channel.Streams) ? channel.Streams : []) {
       const name = String(stream?.Name || '').trim();
-      if (!/^(English|Italian|German|4K HEVC)$/i.test(name)) continue;
-      const entry = makeEntry('bintv', `Sky Sports F1 · ${name}`, binTVPlayer(stream.Iframe), /^(Italian|German)$/i.test(name) ? name : 'en', 'BinTV');
+      if (!name || name.length > 100 || isLowQuality(name)) continue;
+      const entry = makeEntry('bintv', `Sky Sports F1 · ${name}`, binTVPlayer(stream.Iframe), /\b(?:Italian|German|Spanish|French|Portuguese|Arabic)\b/i.test(name) ? 'other' : 'en', 'BinTV');
       if (entry) result.push(entry);
     }
   }
@@ -248,11 +250,11 @@ function parseBinTV(data) {
     for (const stream of streams) {
       const raw=String(stream?.Name || '').trim();
       const match=raw.match(/^(Apple TV|Sky Sports F1|SuperSport MotorSport|Fox Sports 506|DAZN F1|Eleven Sports 1)(?:\s+(4K(?:\s+HEVC)?|UHD))?$/i);
-      if (!match) continue;
+      if (!raw || raw.length > 100 || isLowQuality(raw)) continue;
       const labels={'apple tv':'Apple TV','sky sports f1':'Sky Sports F1','supersport motorsport':'SuperSport MotorSport','fox sports 506':'Fox Sports 506','dazn f1':'DAZN F1','eleven sports 1':'Eleven Sports 1'};
-      const label=labels[match[1].toLowerCase()];
-      const lang=label==='DAZN F1'?'es':label==='Eleven Sports 1'?'pl':'en';
-      const entry=makeEntry('bintv',label,binTVPlayer(stream.Iframe),lang,match[2]?'4K':status === 'upcoming'?'BinTV · Upcoming':'BinTV',{eventSession:title.slice(0,120)});
+      const label=match ? labels[match[1].toLowerCase()] : raw;
+      const lang=label==='DAZN F1'?'es':label==='Eleven Sports 1'?'pl':/\b(?:spanish|italian|german|french|arabic|portuguese)\b/i.test(raw)?'other':'en';
+      const entry=makeEntry('bintv',label,binTVPlayer(stream.Iframe),lang,(match?.[2] || /\b(?:4k|uhd)\b/i.test(raw))?'4K':status === 'upcoming'?'BinTV · Upcoming':'BinTV',{eventSession:title.slice(0,120)});
       // A single player may serve different sessions: retain each session separately.
       if (entry) { entry.id=`auto-bintv-${crypto.createHash('sha256').update(`bintv:${entry.url}:${title.toLowerCase()}`).digest('hex').slice(0,16)}`; result.push(entry); }
     }
@@ -319,7 +321,7 @@ function parseZliveMotorsport(data) {
     return entry ? [entry] : [];
   });
 }
-// Include Canal+ and beIN channels when the provider lists them on a live F1 event.
+// Include all named channels the provider lists on a live F1 event.
 // Construct URLs ourselves; the upstream player may still report unavailable.
 function parseMatchoraF1(data, now) {
   if (!Array.isArray(data?.events)) throw Error('Invalid Matchora catalogue');
@@ -331,7 +333,8 @@ function parseMatchoraF1(data, now) {
     for (const channel of Array.isArray(event.channels) ? event.channels : []) {
       const id=String(channel?.id || ''), name=String(channel?.name || '').trim(), country=String(channel?.country || '');
       if (!/^[0-9]{1,16}$/.test(id) || channel.playing !== true || channel.dead === true || isLowQuality(`${name} ${channel.quality || ''}`)) continue;
-      if (!/^(?:CANAL\+|BEIN(?:\s+SPORTS?|\s+4K))(?:\b|\s|$)/i.test(name)) continue;
+      // Any named, live channel on an explicitly F1 event is a candidate.
+      if (!name || name.length > 120) continue;
       const language=String(channel.lang || '').trim();
       const countryLabels={'🇫🇷':'France','🇵🇱':'Poland','🇹🇷':'Türkiye','🇦🇺':'Australia'};
       const region=countryLabels[country] || '';
@@ -506,7 +509,6 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       if (startedRevision !== revision && cached) return cached;
       const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
-        if (item.provider === 'strmfree' && item.url !== 'https://strmfree.st/embed/racing/skyf11080p') continue;
         unique.set(item.id,item);
       }
       const streams=[...unique.values()].sort((a,b)=>(order[a.provider] ?? 9)-(order[b.provider] ?? 9) || Number(b.sourceId === 'sky-strmfree') - Number(a.sourceId === 'sky-strmfree'));
