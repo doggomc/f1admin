@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport, parseMatchoraF1, parseBinTimEvents } = require('../auto-streams');
+const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport, parseMatchoraF1, parseBinTimEvents, parseBinTVEventPages } = require('../auto-streams');
 (async () => {
   const now=100000;
   const weelo=parseWeelo({events:[{series_key:'f2',start:now,end:now+30,channels:[{name:'F2',stream:'abcdef'}]}, {series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'International Feed',stream:'abcdef',lang:'EN'}, {name:'Charles Leclerc',stream:'xyzdef',lang:'FR'}]}]},now);
@@ -114,10 +114,20 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(allBin.map(x=>x.label),['Sky Sports F1 · French','CANAL+ Sport']);
   assert.equal(allBin[0].tab,'other');
   const eventTime = new Date(now*1000).toISOString().slice(0,16);
-  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'Fake',url:'https://evil.test/anything'},{name:'VIP',url:'https://shoewiki.click/x',vip:true}]}]},now*1000);
-  assert.deepEqual(binEventFeeds.map(x=>x.label),['Sky Sports F1','Sky Sports F1 UHD']);
-  assert(binEventFeeds.every(x=>x.provider==='bintv' && x.eventSession.includes('Practice 1')));
-  assert.equal(binEventFeeds[1].tag,'4K');
+  const eventDay = new Date(Date.parse(`${eventTime}-05:00`)).toISOString().slice(0,10).replace(/-/g,'');
+  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'VIP',url:'https://shoewiki.click/x',vip:true}]}]},now*1000);
+  assert.deepEqual(binEventFeeds.map(x=>x.label),['Sky Sports F1 · FP1','Sky Sports F1 UHD · FP1']);
+  assert.deepEqual(binEventFeeds.map(x=>x.url),[0,1].map(i=>`https://bintvccs.pages.dev/watch/?m=etihad-airways-abu-dhabi-grand-prix-free-practice-1-${eventDay}&i=${i}`));
+  assert(binEventFeeds.every(x=>x.provider==='bintv' && x.bintvEvent===true && x.eventSession.includes('Practice 1')));
+  // Feed cards list their .mpd sources by position; the card title follows the page.
+  const feedStart=new Date(now*1000+30*60000);
+  const bd=p=>String(p).padStart(2,'0');
+  const feedTime=`${bd(feedStart.getUTCDate())}/${bd(feedStart.getUTCMonth()+1)}/${feedStart.getUTCFullYear()} ${bd(((feedStart.getUTCHours()+6)%24)%12||12)}:${bd(feedStart.getUTCMinutes())}:00 ${(feedStart.getUTCHours()+6)%24>=12?'PM':'AM'}`;
+  const feedCards=parseBinTVEventPages({matches:[{event_name:'Formula 1 Vs Formula 1',Category:'Motorsports',status:'LIVE',eventInfo:{teamA:'Formula 1',teamB:'Formula 1',eventName:'Formula 1',startTime:feedTime},streams:[{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',key:'k'},{channel_name:'IOS only',stream_url:'https://a.test/y.m3u8'},{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',key:'k'},{channel_name:'CANAL5 FHD',stream_url:'https://a.test/z.mpd?token=1'}]}]},now*1000);
+  const feedDay=feedStart.toISOString().slice(0,10).replace(/-/g,'');
+  assert.deepEqual(feedCards.map(x=>x.label),['SKY SPORT F1 FHD','CANAL5 FHD']);
+  assert.deepEqual(feedCards.map(x=>x.url),[0,1].map(i=>`https://bintvccs.pages.dev/watch/?m=formula-1-${feedDay}&i=${i}`));
+  assert(feedCards.every(x=>x.eventLive===true && x.tab==='other'===/CANAL/.test(x.label)));
   const emb=parseEmb({channels:[{channelname:'f1frisky',id:'abc'},{channelname:'f1friesp',id:'def'}, {channelname:'f1fri540p',id:'x'}, {channelname:'football',id:'xyz'}]});assert.equal(emb.length,2);assert.equal(emb[1].tab,'other');
   const currentEmb = parseEmb({channels: ['skyf1_en','f1_appletv','daznf1_hd','skyf1de','skyf1it','skyf1uhd','ssmotorsport_sd','Sky Sport Event 1','skyf1_540p'].map((channelname,i)=>({channelname,id:`id-${i}`}))});
   assert.equal(currentEmb.length,6);
@@ -234,8 +244,8 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   // Explicit owner refresh bypasses cache; trusted replicas can adopt its result.
   let forceCalls=0, forceNow=5000000;
   const forced=createAutoResolver({clock:()=>forceNow,fetcher:async url=>{forceCalls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{}'}}});
-  const first=await forced.list(); await forced.list(); assert.equal(forceCalls,10);
-  forceNow++; const fresh=await forced.list({force:true}); assert.equal(forceCalls,20); assert.ok(fresh.updatedAt>first.updatedAt);
+  const first=await forced.list(); await forced.list(); assert.equal(forceCalls,12);
+  forceNow++; const fresh=await forced.list({force:true}); assert.equal(forceCalls,24); assert.ok(fresh.updatedAt>first.updatedAt);
   const replica=createAutoResolver({clock:()=>forceNow,fetcher:async()=>{throw Error('should not fetch')}});
   assert.equal(replica.adopt(fresh),true); assert.deepEqual(await replica.list(),fresh);
   assert.equal(replica.adopt({...fresh,updatedAt:forceNow-60001}),false);
@@ -262,10 +272,12 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
     {id:'e',provider:'bintv',label:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 2',eventSession:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 2',eventStart:fp2},
     {id:'f',provider:'ppv',label:'24/7 F1',alwaysLive:true},
     {id:'g',provider:'weelo',label:'Mystery feed',eventSession:'Unknown session',eventStart:Date.parse('2026-12-05T14:00:00Z')},
+    {id:'h',provider:'bintv',label:'SKY SPORT F1 FHD',eventSession:'Formula 1',eventStart:fp1-40*60000,eventLive:true},
+    {id:'k',provider:'bintv',label:'Late F1 card',eventSession:'Formula 1',eventStart:fp1-40*60000},
   ];
-  const nowFp1=focusAutoStreams(focusRows,{slug:'fp1',name:'Practice 1',start:fp1,end:fp1+75*60000});
-  assert.deepEqual(nowFp1.map(x=>x.id),['a','d','f']);
-  const nowFp2=focusAutoStreams(focusRows,{slug:'fp2',name:'Practice 2',start:fp2,end:fp2+75*60000});
+  const nowFp1=focusAutoStreams(focusRows,{slug:'fp1',name:'Practice 1',start:fp1,end:fp1+90*60000},fp1+10*60000);
+  assert.deepEqual(nowFp1.map(x=>x.id),['a','d','f','h','k']);
+  const nowFp2=focusAutoStreams(focusRows,{slug:'fp2',name:'Practice 2',start:fp2,end:fp2+90*60000},fp2-5*3600000);
   assert.deepEqual(nowFp2.map(x=>x.id),['b','d','e','f']);
   assert.deepEqual(focusAutoStreams(focusRows,null),focusRows);
   console.log('Auto-Streams discovery, filtering, and cache checks passed');

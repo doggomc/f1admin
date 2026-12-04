@@ -24,22 +24,27 @@ function autoSessionSlug(value) {
   if (/\brace\b/.test(text)) return 'race';
   return '';
 }
-function focusAutoStreams(streams, focus) {
+function focusAutoStreams(streams, focus, now = Date.now()) {
   const focusSlug = autoSessionSlug(focus?.slug || focus?.name || '');
   const focusStart = Number(focus?.start);
   const focusEnd = Number(focus?.end);
   if (!focusSlug) return streams;
+  const timed = Number.isFinite(focusStart) && Number.isFinite(focusEnd);
+  const running = timed && now >= focusStart - 60 * 60_000 && now < focusEnd;
   return streams.filter((item) => {
     if (!item || item.alwaysLive === true) return true;
+    // 24/7 channels and other feeds without session metadata are never session-specific.
+    if (!item.eventSession) return true;
     const eventStart = Number(item.eventStart);
-    const timeMatch = Number.isFinite(eventStart) && Number.isFinite(focusStart) && Number.isFinite(focusEnd)
-      && eventStart >= focusStart - 30 * 60_000 && eventStart < focusEnd + 30 * 60_000;
-    const slug = autoSessionSlug(item.eventSession || item.label || '');
+    const hasStart = timed && Number.isFinite(eventStart);
+    const timeMatch = hasStart && eventStart >= focusStart - 30 * 60_000 && eventStart < focusEnd + 30 * 60_000;
+    const slug = autoSessionSlug(item.eventSession);
     if (slug) return slug === focusSlug || timeMatch;
-    if (timeMatch) return true;
-    // Session-specific rows with an unrecognised name are not safe to show.
-    if (item.eventSession) return false;
-    return true;
+    // A live event card with no session in its name (BinTV's "Formula 1") carries the
+    // whole broadcast, so it belongs to the session that is on or about to start.
+    if (hasStart && eventStart >= focusStart - 2 * 3600_000 && eventStart < focusEnd + 30 * 60_000) return true;
+    if (item.eventLive === true && running) return true;
+    return false;
   });
 }
 const isLowQuality = value => /(?:^|[^a-z0-9])(?:360|480|540)p(?:$|[^a-z0-9])|(?:^|[^a-z0-9])sd(?:$|[^a-z0-9])/i.test(String(value || '').replace(/_/g, ' '));
@@ -177,47 +182,84 @@ function normalizeBinTVChannels(data) {
   }))};
 }
 const BINTV_EVENT_FEED = 'https://raw.githubusercontent.com/sm-monirulislam/Upcoming-and-Live-Sports-Data/main/Sports_data.json';
+const BINTV_TIM_EVENTS = 'https://tim-streams.com/api/live-upcoming';
+const BINTV_WATCH = 'https://bintvccs.pages.dev/watch/';
+const bintvDay = start => new Date(start).toISOString().slice(0, 10).replace(/-/g, '');
+const bintvSlug = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const sessionShort = title => {
+  const text = String(title || '').toLowerCase();
+  if (/\bsprint[\s-]*(?:qualifying|shootout)\b/.test(text)) return 'Sprint Qualifying';
+  if (/\bsprint\b/.test(text)) return 'Sprint';
+  if (/\b(?:free\s*)?practice\s*1\b|\bfp\s*1\b/.test(text)) return 'FP1';
+  if (/\b(?:free\s*)?practice\s*2\b|\bfp\s*2\b/.test(text)) return 'FP2';
+  if (/\b(?:free\s*)?practice\s*3\b|\bfp\s*3\b/.test(text)) return 'FP3';
+  if (/\bqualifying\b/.test(text)) return 'Qualifying';
+  if (/\brace\b/.test(text)) return 'Race';
+  return '';
+};
+// The watch page selects one source of a match card by its position, so every
+// source of the card becomes its own entry with the index the page will use.
+function bintvWatchEntry(id, index, sourceName, title, start, live) {
+  const session = sessionShort(title);
+  const name = String(sourceName || '').trim();
+  if (!name || name.length > 100 || isLowQuality(name)) return null;
+  const lang = /italy|italia|italian/i.test(name) ? 'it' : /\bbr\b|sportv|portuguese/i.test(name) ? 'pt' : /canal\s*\+|canal plus|auvio|rtbf|french/i.test(name) ? 'fr' : /canal|spanish|espanol/i.test(name) ? 'es' : /german|deutsch/i.test(name) ? 'de' : /arabic|bein/i.test(name) ? 'ar' : 'en';
+  return makeEntry('bintv', session ? `${name} · ${session}` : name, `${BINTV_WATCH}?m=${encodeURIComponent(id)}&i=${index}`, lang, 'BinTV · Event', {eventSession:String(title || '').slice(0, 120), eventStart:start, bintvEvent:true, ...(live ? {eventLive:true} : {})});
+}
+// Source order must match the watch page: every .mpd link in feed order, with
+// repeated channel names numbered the way the page numbers them.
 function parseBinTVEventPages(data, now) {
   if (!Array.isArray(data?.matches)) throw Error('Invalid BinTV event catalogue');
   const out=[];
   for (const event of data.matches.slice(0,2000)) {
-    const info=event?.eventInfo || {}, name=String(event?.event_name || '').trim(), league=String(info.eventName || '').trim();
+    const info=event?.eventInfo || {}, raw=String(event?.event_name || '').trim(), league=String(info.eventName || '').trim();
     const a=String(info.teamA || '').trim(), b=String(info.teamB || '').trim();
-    if (!name || (a && b && a.toLowerCase() === b.toLowerCase()) || !isF1(`${name} ${league}`) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(`${name} ${league}`) || String(event.status || '').toUpperCase() === 'FINISHED') continue;
+    // The page titles a card with identical sides by its league name.
+    const name=(a && a===b) ? (league || a) : raw;
+    const text=`${name} ${league} ${raw}`;
+    if (!name || !isF1(text) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(text) || String(event.status || '').toUpperCase() === 'FINISHED') continue;
     const m=String(info.startTime || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AP]M)$/i);
     if (!m) continue;
-    let h=Number(m[4])%12+(m[7].toUpperCase()==='PM'?12:0);
+    const h=Number(m[4])%12+(m[7].toUpperCase()==='PM'?12:0);
     const start=Date.UTC(+m[3],+m[2]-1,+m[1],h,+m[5],+(m[6] || 0))-6*3600000;
-    if (!Number.isFinite(start) || start > now+3600000 || start < now-8*3600000 || !Array.isArray(event.streams) || !event.streams.some(x=>/\.mpd(?:[?#]|$)/i.test(String(x?.stream_url || '')))) continue;
-    const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,130);
-    if (!slug) continue;
-    const key=slug+'-'+new Date(start).toISOString().slice(0,10).replace(/-/g,'');
-    const entry=makeEntry('bintv',name,`https://bintvccs.pages.dev/?src=${key}`,'en','BinTV · Event',{eventSession:name.slice(0,120), eventStart:start});
-    if (entry) out.push(entry);
+    if (!Number.isFinite(start) || start > now+3600000 || start < now-8*3600000) continue;
+    const seen=new Set(), names=[], counts={};
+    for (const stream of Array.isArray(event.streams) ? event.streams : []) {
+      const url=String(stream?.stream_url || '').trim();
+      if (!/\.mpd(?:[?#]|$)/i.test(url)) continue;
+      const key=url+'|'+(stream.key || ''); if (seen.has(key)) continue; seen.add(key);
+      const label=String(stream.channel_name || '').trim() || `Stream ${names.length+1}`;
+      const count=(counts[label.toLowerCase()]=(counts[label.toLowerCase()] || 0)+1);
+      names.push(count > 1 ? label.replace(/( \(IOS\))?$/, ' '+count+'$1') : label);
+    }
+    if (!names.length) continue;
+    const id=bintvSlug(name).slice(0,130)+'-'+bintvDay(start);
+    if (!/^[a-z0-9-]{1,150}$/.test(id)) continue;
+    const live=String(event.status || '').toUpperCase() === 'LIVE' || start <= now+3600000;
+    names.forEach((label, index) => { const entry=bintvWatchEntry(id, index, label, name, start, live); if (entry) out.push(entry); });
   }
   return out;
 }
-// BinTV merges TimStreams event sources into its event pages. Resolve each
-// published player independently without copying protected stream data.
+// TimStreams lists its own F1 event cards. The page shows them under a title
+// slug plus the UTC start day and keeps the sources in feed order.
 function parseBinTimEvents(data, now) {
   if (!Array.isArray(data?.events)) throw Error('Invalid TimStreams events');
   const result=[];
   for (const event of data.events.slice(0,1000)) {
     const title=String(event?.name || '').trim(), slug=String(event?.url || '');
-    const start=Date.parse(String(event?.time || '').replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d)$/, '$1Z'));
-    if (event?.vip === true || !title || !/^[a-z0-9-]{1,180}$/i.test(slug) || !(isF1(`${title} ${slug}`)) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(title) || !/\b(?:practice|fp[123]|qualifying|race|sprint|shootout)\b/i.test(title) || !Number.isFinite(start) || Math.abs(now-start)>36*3600000) continue;
-    for(const stream of Array.isArray(event.streams)?event.streams:[]) {
-      const name=String(stream?.name||'').trim();
-      if (!name || name.length>100 || stream.vip === true || isLowQuality(name)) continue;
-      try {
-        const u=new URL(stream.url);
-        if(u.protocol!=='https:' || u.hostname!=='shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) continue;
-        const id=Buffer.from(`https://shoewiki.click/bintv${u.pathname}`).toString('base64url');
-        const lang=/\b(?:spanish|italian|german|french|arabic|portuguese)\b/i.test(name)?'other':'en';
-        const entry=makeEntry('bintv',name,`https://bintv-sources.pages.dev/?id=${id}`,lang,/\b(?:4k|uhd)\b/i.test(name)?'4K':'BinTV · Event',{eventSession:title.slice(0,120), eventStart:start});
-        if(entry) {entry.id=`auto-bintv-${crypto.createHash('sha256').update(`bintv:${entry.url}:${title.toLowerCase()}`).digest('hex').slice(0,16)}`;result.push(entry);}
-      } catch (_) { /* ignore malformed player */ }
-    }
+    // TimStreams times carry no zone; the page reads them as UTC-05:00.
+    const start=Date.parse(String(event?.time || '').replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d)$/, '$1-05:00'));
+    if (event?.vip === true || !title || !isF1(`${title} ${slug}`) || !/\b(?:grand\s*prix|formula\s*1|f1)\b/i.test(title) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(title) || !/\b(?:practice|fp[123]|qualifying|race|sprint|shootout)\b/i.test(title) || !Number.isFinite(start) || Math.abs(now-start)>36*3600000) continue;
+    const id=bintvSlug(title).slice(0,130)+'-'+bintvDay(start);
+    if (!/^[a-z0-9-]{1,150}$/.test(id)) continue;
+    const seen=new Set();
+    (Array.isArray(event.streams) ? event.streams : []).forEach((stream, index) => {
+      const url=String(stream?.url || '').trim();
+      if (stream?.vip === true || !/^https:\/\//.test(url) || seen.has(url)) return;
+      seen.add(url);
+      const entry=bintvWatchEntry(id, index, String(stream?.name || '').trim() || `Stream ${index+1}`, title, start, start <= now+3600000);
+      if (entry) result.push(entry);
+    });
   }
   return result;
 }
@@ -547,11 +589,6 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           if (provider === 'bintv' && Array.isArray(data?.channels)) data=normalizeBinTVChannels(data);
           if (provider === 'bintv' && !Array.isArray(data?.['24/7 Channels']) && !Array.isArray(data?.['Live Events'])) throw Error('Invalid BinTV catalogue');
           const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels})[provider](data,now);
-          if (provider === 'bintv') {
-            const eventFeeds=await Promise.allSettled([get(BINTV_EVENT_FEED,6500),get('https://tim-streams.com/api/live-upcoming',6500)]);
-            try { if (eventFeeds[0].status === 'fulfilled') entries.push(...parseBinTVEventPages(eventFeeds[0].value,clock())); } catch (_) {}
-            try { if (eventFeeds[1].status === 'fulfilled') entries.push(...parseBinTimEvents(eventFeeds[1].value,clock())); } catch (_) {}
-          }
           return {provider, ok:true, entries};
         } catch {
           const binAge = lastBinTV ? clock() - lastBinTV.at : Infinity;
@@ -565,6 +602,20 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           return {provider,ok:false,entries:[]};
         }
       }));
+      // BinTV's event cards are resolved on their own: a failing 24/7 catalogue
+      // must not hide the watch-page sources of the session.
+      rows.push(await (async () => {
+        const get=(address)=>withDeadline((async()=>{
+          const response=await fetcher(address,{headers:{accept:'application/json'},signal:AbortSignal.timeout(8000)});
+          if(!response.ok)throw Error(`HTTP ${response.status}`);
+          return JSON.parse(await readBoundedCatalogue(response));
+        })(),8000);
+        const [feed, tim]=await Promise.allSettled([get(BINTV_EVENT_FEED),get(BINTV_TIM_EVENTS)]);
+        const entries=[];
+        try { if (feed.status === 'fulfilled') entries.push(...parseBinTVEventPages(feed.value,clock())); } catch (_) {}
+        try { if (tim.status === 'fulfilled') entries.push(...parseBinTimEvents(tim.value,clock())); } catch (_) {}
+        return {provider:'bintvEvents',ok:feed.status === 'fulfilled' || tim.status === 'fulfilled',entries};
+      })());
       // A trusted snapshot that arrived during the fetch wins over the older in-flight result.
       if (startedRevision !== revision && cached) return cached;
       const embRow = rows.find(row => row.provider === 'embdlol');
@@ -579,7 +630,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       }
       rows.push(...await extraFeeds);
       if (startedRevision !== revision && cached) return cached;
-      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
+      const order = {strmfree:0,weelo:1,ppv:2,embdlol:3,bintv:4,bintvEvents:4,timstreams:5,zlive:6,matchora:7,cdnlive:7,wikisport:8,westream:9,ehgembxe:11};
       const unique=new Map(); for(const row of rows)for(const item of row.entries) {
         if (!['matchora','zlive'].includes(item.provider)) unique.set(item.id,item);
       }
@@ -588,7 +639,8 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
       const staleEmb = rows.find(row => row.provider === 'embdlol' && row.stale);
       const binStatus = rows.find(row => row.provider === 'bintv');
       // Retry failures promptly rather than caching a missing provider for 10 minutes.
-      cached=result; expires=Math.min(clock()+ttl, staleEmb?.staleUntil ?? Infinity, binStatus?.staleUntil ?? Infinity, binStatus && !binStatus.ok ? clock()+60_000 : Infinity); return result;
+      const binEvents = rows.find(row => row.provider === 'bintvEvents');
+      cached=result; expires=Math.min(clock()+ttl, staleEmb?.staleUntil ?? Infinity, binStatus?.staleUntil ?? Infinity, binStatus && !binStatus.ok ? clock()+60_000 : Infinity, binEvents && !binEvents.ok ? clock()+60_000 : Infinity); return result;
     })().finally(()=>{pending=null}); return pending;
   }
   // Accept only the trusted Headquarters snapshot, not arbitrary public input.
@@ -601,7 +653,7 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
     if (emb?.ok) lastEmb = {entries:result.streams.filter(x=>x.provider==='embdlol'),at:result.updatedAt};
     const bin = result.providers.find(x=>x.provider==='bintv');
     if (bin?.stale && (!Number.isFinite(bin.staleUntil) || bin.staleUntil <= clock() || bin.staleUntil > clock()+BINTV_STALE_MAX_MS)) return false;
-    if (bin?.ok) lastBinTV = {entries:result.streams.filter(x=>x.provider==='bintv'),at:result.updatedAt};
+    if (bin?.ok) lastBinTV = {entries:result.streams.filter(x=>x.provider==='bintv' && x.bintvEvent !== true),at:result.updatedAt};
     result={...result, streams:withAutoControlKeys(result.streams.filter(item => !['matchora','zlive'].includes(item.provider)))};
     cached=result; revision++; expires=Math.min(clock()+ttl,result.updatedAt+ttl,emb?.stale ? emb.staleUntil : Infinity,bin?.stale ? bin.staleUntil : Infinity,bin && !bin.ok ? result.updatedAt+60_000 : Infinity); return true;
   }

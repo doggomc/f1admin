@@ -24,7 +24,7 @@ const {createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH
  // The window carries the session the cockpit and Detected Streams should show right now.
  const {chooseFocusSession}=require('../race-weekend');
  const live=windowAt(windows,fp-60*60000); assert.equal(live.focusSession.slug,'fp1'); assert.equal(live.focusSession.race,'Brazil');
- const gap=windowAt(windows,fp+80*60000); assert.equal(gap.focusSession.slug,'fp2');
+ const gap=windowAt(windows,fp+95*60000); assert.equal(gap.focusSession.slug,'fp2'); assert.equal(windowAt(windows,fp+80*60000).focusSession.slug,'fp1');
  const afterRace=windowAt(windows,race+2*h); assert.equal(afterRace.focusSession.slug,'race');
  assert.equal(chooseFocusSession([],fp),null);
  const sprintFixture={MRData:{RaceTable:{Races:[{raceName:'Sprint weekend',date:'2026-05-02',time:'16:00:00Z',FirstPractice:{date:'2026-05-01',time:'12:30:00Z'},SprintQualifying:{date:'2026-05-01',time:'16:30:00Z'},Sprint:{date:'2026-05-02',time:'12:00:00Z'},Qualifying:{date:'2026-05-02',time:'09:00:00Z'}}]}}};

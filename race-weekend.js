@@ -11,12 +11,13 @@ const BEFORE_PRACTICE = 3 * HOUR;
 // Jolpica supplies a scheduled start, not an actual finish. Allow 2 hours of racing and 3 afterwards.
 const AFTER_RACE_START = 5 * HOUR;
 
+// Mirrors the site's session windows (scheduled length plus the same grace) so the
+// cockpit title and the streams it is given always name the same session.
 function sessionDuration(slug) {
   const value = String(slug || '').toLowerCase();
-  if (value === 'race') return 5 * HOUR;
-  if (value === 'sprint') return 1 * HOUR;
-  if (value === 'qualifying' || value === 'sprint-qualifying') return 75 * 60_000;
-  return 75 * 60_000;
+  if (value === 'race') return 6 * HOUR;
+  if (value === 'sprint') return 75 * 60_000;
+  return 90 * 60_000;
 }
 function canonicalSessionSlug(value) {
   const slug = String(value || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
