@@ -66,7 +66,7 @@ function parseRacingLap(data, now) {
 function parsePpv(data, now) {
   const result = [];
   for (const group of Array.isArray(data?.streams) ? data.streams : []) for (const item of Array.isArray(group.streams) ? group.streams : []) {
-    const description = `${group.category || ''} ${item.name || ''} ${item.tag || ''} ${item.iframe || ''}`;
+    const description = `${group.category || ''} ${item.name || ''} ${item.tag || ''} ${item.source_tag || ''} ${item.category_name || ''} ${item.uri_name || ''} ${item.iframe || ''}`;
     if (/\b(?:moto\s*gp|formula\s*[23e]\b|f[23]\s+championship|indycar|nascar|wrc|wec)\b/i.test(description)) continue;
     if (!(isF1(description) || /\/embed\/f1\//i.test(description) || /\bgrand\s*prix\b/i.test(description)) || (item.ends_at && Number(item.ends_at) < now)) continue;
     const rows = [item, ...(Array.isArray(item.substreams) ? item.substreams : [])];
@@ -90,7 +90,7 @@ function parsePpv(data, now) {
       const language = ({ it: 'IT', de: 'DE' })[locale];
       const displayTag = language && /\bsky\s+sports?\b/i.test(tag) && !new RegExp(`(?:^|[^a-z])${language}(?:$|[^a-z])`, 'i').test(tag)
         ? `${tag.slice(0, 35).trimEnd()} · ${language}` : tag;
-      const entry = makeEntry('ppv', row.name || item.name, url, row.locale || item.locale, displayTag, {...(sdUrl ? {sdUrl} : {}), ...(sd ? {quality:'SD'} : {})});
+      const entry = makeEntry('ppv', row.name || item.name, url, row.locale || item.locale, displayTag, {eventSession:String(item.name || '').trim().slice(0,120), ...(item.always_live === 1 || item.always_live === true || group.always_live === true ? {alwaysLive:true} : {}), ...(sdUrl ? {sdUrl} : {}), ...(sd ? {quality:'SD'} : {})});
       if (entry) result.push(entry);
     }
   }
