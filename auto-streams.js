@@ -183,9 +183,13 @@ function normalizeBinTVChannels(data) {
 }
 const BINTV_EVENT_FEED = 'https://raw.githubusercontent.com/sm-monirulislam/Upcoming-and-Live-Sports-Data/main/Sports_data.json';
 const BINTV_TIM_EVENTS = 'https://tim-streams.com/api/live-upcoming';
-const BINTV_WATCH = 'https://bintvccs.pages.dev/watch/';
+// BinTV's own player wrapper. The watch page embeds this address for a single
+// source; the full watch page is never embedded.
+const BINTV_WRAPPER = 'https://bintv-sources.pages.dev/?id=';
+const BINTV_PLAYER = 'https://bintvccs.pages.dev/player/';
 const bintvDay = start => new Date(start).toISOString().slice(0, 10).replace(/-/g, '');
 const bintvSlug = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const bintvWrap = url => BINTV_WRAPPER + Buffer.from(url, 'utf8').toString('base64url');
 const sessionShort = title => {
   const text = String(title || '').toLowerCase();
   if (/\bsprint[\s-]*(?:qualifying|shootout)\b/.test(text)) return 'Sprint Qualifying';
@@ -197,17 +201,33 @@ const sessionShort = title => {
   if (/\brace\b/.test(text)) return 'Race';
   return '';
 };
-// The watch page selects one source of a match card by its position, so every
-// source of the card becomes its own entry with the index the page will use.
-function bintvWatchEntry(id, index, sourceName, title, start, live) {
+// Feed sources play through BinTV's player page, which carries the ClearKey data.
+function bintvFeedPlayer(stream, title) {
+  const u = String(stream?.stream_url || '').trim();
+  if (!/^https:\/\/[^\s"'<>]{1,1800}$/i.test(u)) return '';
+  const params = { u };
+  if (stream.kid && stream.key) { params.k = String(stream.kid); params.s = String(stream.key); }
+  if (stream.referer) params.r = String(stream.referer);
+  if (stream.user_agent) params.a = String(stream.user_agent);
+  if (title) params.t = title;
+  return bintvWrap(`${BINTV_PLAYER}?d=${Buffer.from(JSON.stringify(params), 'utf8').toString('base64url')}`);
+}
+// TimStreams sources are player pages under a fixed /bintv/ path.
+function bintvTimPlayer(url) {
+  try {
+    const u = new URL(String(url || ''));
+    if (u.protocol !== 'https:' || u.hostname !== 'shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) return '';
+    return bintvWrap(`https://shoewiki.click/bintv${u.pathname}`);
+  } catch { return ''; }
+}
+function bintvSourceEntry(playerUrl, sourceName, title, start, live) {
   const session = sessionShort(title);
   const name = String(sourceName || '').trim();
-  if (!name || name.length > 100 || isLowQuality(name)) return null;
+  if (!playerUrl || !name || name.length > 100 || isLowQuality(name)) return null;
   const lang = /italy|italia|italian/i.test(name) ? 'it' : /\bbr\b|sportv|portuguese/i.test(name) ? 'pt' : /canal\s*\+|canal plus|auvio|rtbf|french/i.test(name) ? 'fr' : /canal|spanish|espanol/i.test(name) ? 'es' : /german|deutsch/i.test(name) ? 'de' : /arabic|bein/i.test(name) ? 'ar' : 'en';
-  return makeEntry('bintv', session ? `${name} · ${session}` : name, `${BINTV_WATCH}?m=${encodeURIComponent(id)}&i=${index}`, lang, 'BinTV · Event', {eventSession:String(title || '').slice(0, 120), eventStart:start, bintvEvent:true, ...(live ? {eventLive:true} : {})});
+  return makeEntry('bintv', session ? `${name} · ${session}` : name, playerUrl, lang, 'BinTV · Event', {eventSession:String(title || '').slice(0, 120), eventStart:start, bintvEvent:true, ...(live ? {eventLive:true} : {})});
 }
-// Source order must match the watch page: every .mpd link in feed order, with
-// repeated channel names numbered the way the page numbers them.
+// Every .mpd source of an F1 feed card becomes its own player entry.
 function parseBinTVEventPages(data, now) {
   if (!Array.isArray(data?.matches)) throw Error('Invalid BinTV event catalogue');
   const out=[];
@@ -223,25 +243,22 @@ function parseBinTVEventPages(data, now) {
     const h=Number(m[4])%12+(m[7].toUpperCase()==='PM'?12:0);
     const start=Date.UTC(+m[3],+m[2]-1,+m[1],h,+m[5],+(m[6] || 0))-6*3600000;
     if (!Number.isFinite(start) || start > now+3600000 || start < now-8*3600000) continue;
-    const seen=new Set(), names=[], counts={};
+    const seen=new Set(), sources=[], counts={};
     for (const stream of Array.isArray(event.streams) ? event.streams : []) {
       const url=String(stream?.stream_url || '').trim();
       if (!/\.mpd(?:[?#]|$)/i.test(url)) continue;
       const key=url+'|'+(stream.key || ''); if (seen.has(key)) continue; seen.add(key);
-      const label=String(stream.channel_name || '').trim() || `Stream ${names.length+1}`;
+      const label=String(stream.channel_name || '').trim() || `Stream ${sources.length+1}`;
       const count=(counts[label.toLowerCase()]=(counts[label.toLowerCase()] || 0)+1);
-      names.push(count > 1 ? label.replace(/( \(IOS\))?$/, ' '+count+'$1') : label);
+      sources.push({ stream, label: count > 1 ? label.replace(/( \(IOS\))?$/, ' '+count+'$1') : label });
     }
-    if (!names.length) continue;
-    const id=bintvSlug(name).slice(0,130)+'-'+bintvDay(start);
-    if (!/^[a-z0-9-]{1,150}$/.test(id)) continue;
+    if (!sources.length) continue;
     const live=String(event.status || '').toUpperCase() === 'LIVE' || start <= now+3600000;
-    names.forEach((label, index) => { const entry=bintvWatchEntry(id, index, label, name, start, live); if (entry) out.push(entry); });
+    for (const { stream, label } of sources) { const entry=bintvSourceEntry(bintvFeedPlayer(stream, name), label, name, start, live); if (entry) out.push(entry); }
   }
   return out;
 }
-// TimStreams lists its own F1 event cards. The page shows them under a title
-// slug plus the UTC start day and keeps the sources in feed order.
+// TimStreams lists its own F1 event cards; each source is a player entry too.
 function parseBinTimEvents(data, now) {
   if (!Array.isArray(data?.events)) throw Error('Invalid TimStreams events');
   const result=[];
@@ -250,16 +267,14 @@ function parseBinTimEvents(data, now) {
     // TimStreams times carry no zone; the page reads them as UTC-05:00.
     const start=Date.parse(String(event?.time || '').replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d)$/, '$1-05:00'));
     if (event?.vip === true || !title || !isF1(`${title} ${slug}`) || !/\b(?:grand\s*prix|formula\s*1|f1)\b/i.test(title) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(title) || !/\b(?:practice|fp[123]|qualifying|race|sprint|shootout)\b/i.test(title) || !Number.isFinite(start) || Math.abs(now-start)>36*3600000) continue;
-    const id=bintvSlug(title).slice(0,130)+'-'+bintvDay(start);
-    if (!/^[a-z0-9-]{1,150}$/.test(id)) continue;
     const seen=new Set();
-    (Array.isArray(event.streams) ? event.streams : []).forEach((stream, index) => {
+    for (const stream of Array.isArray(event.streams) ? event.streams : []) {
       const url=String(stream?.url || '').trim();
-      if (stream?.vip === true || !/^https:\/\//.test(url) || seen.has(url)) return;
+      if (stream?.vip === true || seen.has(url)) continue;
       seen.add(url);
-      const entry=bintvWatchEntry(id, index, String(stream?.name || '').trim() || `Stream ${index+1}`, title, start, start <= now+3600000);
+      const entry=bintvSourceEntry(bintvTimPlayer(url), String(stream?.name || '').trim(), title, start, start <= now+3600000);
       if (entry) result.push(entry);
-    });
+    }
   }
   return result;
 }

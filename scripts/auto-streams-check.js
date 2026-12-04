@@ -115,19 +115,20 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.equal(allBin[0].tab,'other');
   const eventTime = new Date(now*1000).toISOString().slice(0,16);
   const eventDay = new Date(Date.parse(`${eventTime}-05:00`)).toISOString().slice(0,10).replace(/-/g,'');
-  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'VIP',url:'https://shoewiki.click/x',vip:true}]}]},now*1000);
+  const wrap=url=>'https://bintv-sources.pages.dev/?id='+Buffer.from(url,'utf8').toString('base64url');
+  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'VIP',url:'https://shoewiki.click/x',vip:true},{name:'Fake',url:'https://evil.test/anything'}]}]},now*1000);
   assert.deepEqual(binEventFeeds.map(x=>x.label),['Sky Sports F1 · FP1','Sky Sports F1 UHD · FP1']);
-  assert.deepEqual(binEventFeeds.map(x=>x.url),[0,1].map(i=>`https://bintvccs.pages.dev/watch/?m=etihad-airways-abu-dhabi-grand-prix-free-practice-1-${eventDay}&i=${i}`));
+  assert.deepEqual(binEventFeeds.map(x=>x.url),[wrap('https://shoewiki.click/bintv/f596f98r-6469'),wrap('https://shoewiki.click/bintv/c89vxrvc-3616')]);
   assert(binEventFeeds.every(x=>x.provider==='bintv' && x.bintvEvent===true && x.eventSession.includes('Practice 1')));
-  // Feed cards list their .mpd sources by position; the card title follows the page.
+  // Feed cards keep their .mpd sources; each plays through BinTV's own player page.
   const feedStart=new Date(now*1000+30*60000);
   const bd=p=>String(p).padStart(2,'0');
   const feedTime=`${bd(feedStart.getUTCDate())}/${bd(feedStart.getUTCMonth()+1)}/${feedStart.getUTCFullYear()} ${bd(((feedStart.getUTCHours()+6)%24)%12||12)}:${bd(feedStart.getUTCMinutes())}:00 ${(feedStart.getUTCHours()+6)%24>=12?'PM':'AM'}`;
-  const feedCards=parseBinTVEventPages({matches:[{event_name:'Formula 1 Vs Formula 1',Category:'Motorsports',status:'LIVE',eventInfo:{teamA:'Formula 1',teamB:'Formula 1',eventName:'Formula 1',startTime:feedTime},streams:[{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',key:'k'},{channel_name:'IOS only',stream_url:'https://a.test/y.m3u8'},{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',key:'k'},{channel_name:'CANAL5 FHD',stream_url:'https://a.test/z.mpd?token=1'}]}]},now*1000);
-  const feedDay=feedStart.toISOString().slice(0,10).replace(/-/g,'');
+  const feedCards=parseBinTVEventPages({matches:[{event_name:'Formula 1 Vs Formula 1',Category:'Motorsports',status:'LIVE',eventInfo:{teamA:'Formula 1',teamB:'Formula 1',eventName:'Formula 1',startTime:feedTime},streams:[{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',kid:'kid1',key:'key1'},{channel_name:'IOS only',stream_url:'https://a.test/y.m3u8'},{channel_name:'SKY SPORT F1 FHD',stream_url:'https://a.test/x.mpd',kid:'kid1',key:'key1'},{channel_name:'CANAL5 FHD',stream_url:'https://a.test/z.mpd?token=1'}]}]},now*1000);
+  const player=params=>'https://bintvccs.pages.dev/player/?d='+Buffer.from(JSON.stringify(params),'utf8').toString('base64url');
   assert.deepEqual(feedCards.map(x=>x.label),['SKY SPORT F1 FHD','CANAL5 FHD']);
-  assert.deepEqual(feedCards.map(x=>x.url),[0,1].map(i=>`https://bintvccs.pages.dev/watch/?m=formula-1-${feedDay}&i=${i}`));
-  assert(feedCards.every(x=>x.eventLive===true && x.tab==='other'===/CANAL/.test(x.label)));
+  assert.deepEqual(feedCards.map(x=>x.url),[wrap(player({u:'https://a.test/x.mpd',k:'kid1',s:'key1',t:'Formula 1'})),wrap(player({u:'https://a.test/z.mpd?token=1',t:'Formula 1'}))]);
+  assert(feedCards.every(x=>x.eventLive===true && (x.tab==='other')===/CANAL/.test(x.label)));
   const emb=parseEmb({channels:[{channelname:'f1frisky',id:'abc'},{channelname:'f1friesp',id:'def'}, {channelname:'f1fri540p',id:'x'}, {channelname:'football',id:'xyz'}]});assert.equal(emb.length,2);assert.equal(emb[1].tab,'other');
   const currentEmb = parseEmb({channels: ['skyf1_en','f1_appletv','daznf1_hd','skyf1de','skyf1it','skyf1uhd','ssmotorsport_sd','Sky Sport Event 1','skyf1_540p'].map((channelname,i)=>({channelname,id:`id-${i}`}))});
   assert.equal(currentEmb.length,6);
