@@ -74,6 +74,13 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const reused=parseBinTV({'Upcoming Events':['1','2'].map(n=>({Name:`Qatar Grand Prix - Practice ${n}`,Category:'Motorsport',Status:'Upcoming',Streams:[{Name:'Fox Sports 506',Iframe:good}]}))});
   assert.equal(reused.length,2); assert.notEqual(reused[0].id,reused[1].id);
   assert.equal(parseBinTV({'Upcoming Events':[{Name:'USAC Turkey Night Grand Prix - Race',Category:'Motorsport',Status:'Upcoming',Streams:[{Name:'Fox Sports 506',Iframe:good}]}]}).length,0);
+  const foxNz = parseBinTV({'24/7 Channels':[
+    {Name:'Fox Sports 506',Status:'Live',Streams:[{Name:'Fox',Iframe:good}]},
+    {Name:'Sky Sport 1 NZ',Status:'Live',Streams:[{Name:'Sky',Iframe:rotated}]},
+    {Name:'Fox Sports 506',Status:'Offline',Streams:[{Name:'Fox',Iframe:good}]}
+  ]});
+  assert.deepEqual(foxNz.map(x=>x.label),['Fox Sports 506','Sky Sport 1 · NZ']);
+  assert(foxNz.every(x=>x.provider==='bintv' && x.tab==='en' && x.tag==='BinTV · 24/7'));
   const superBin = parseBinTV({'24/7 Channels':[{Name:'SuperSport MotorSport',Status:'Live',Streams:[{Name:'SuperSport MotorSport',Iframe:rotated},{Name:'bad',Iframe:spoof}]}]});
   assert.equal(superBin.length,1); assert.equal(superBin[0].label,'SuperSport Motorsport'); assert.equal(superBin[0].url,rotated);
   assert.equal(parseBinTV({'24/7 Channels':[{Name:'SuperSport MotorSport',Status:'offline',Streams:[{Iframe:rotated}]}]}).length,0);

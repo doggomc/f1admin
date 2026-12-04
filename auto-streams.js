@@ -249,7 +249,11 @@ function parseBinTV(data) {
       if (entry) result.push(entry);
     }
   }
-  for (const [, name, label, lang] of F1_BROADCAST_CHANNELS) {
+  // BinTV's 24/7 listings also include the Australian and NZ F1 broadcasters.
+  for (const [, name, label, lang] of [...F1_BROADCAST_CHANNELS,
+    ['fox-sports-506', 'Fox Sports 506', 'Fox Sports 506', 'en'],
+    ['sky-sport-1-nz', 'Sky Sport 1 NZ', 'Sky Sport 1 · NZ', 'en'],
+  ]) {
     for (const channel of channels) {
       if (String(channel?.Name || '').trim().toLowerCase() !== name.toLowerCase() || String(channel?.Status || '').toLowerCase() !== 'live') continue;
       for (const stream of Array.isArray(channel.Streams) ? channel.Streams : []) {
