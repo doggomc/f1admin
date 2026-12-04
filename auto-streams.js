@@ -169,6 +169,30 @@ function parseBinTVEventPages(data, now) {
   }
   return out;
 }
+// BinTV merges TimStreams event sources into its event pages. Resolve each
+// published player independently without copying protected stream data.
+function parseBinTimEvents(data, now) {
+  if (!Array.isArray(data?.events)) throw Error('Invalid TimStreams events');
+  const result=[];
+  for (const event of data.events.slice(0,1000)) {
+    const title=String(event?.name || '').trim(), slug=String(event?.url || '');
+    const start=Date.parse(String(event?.time || '').replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d)$/, '$1Z'));
+    if (event?.vip === true || !title || !/^[a-z0-9-]{1,180}$/i.test(slug) || !(isF1(`${title} ${slug}`)) || /\b(?:formula\s*[23e]|f[23]\b|f1\s*academy|motogp)\b/i.test(title) || !/\b(?:practice|fp[123]|qualifying|race|sprint|shootout)\b/i.test(title) || !Number.isFinite(start) || Math.abs(now-start)>36*3600000) continue;
+    for(const stream of Array.isArray(event.streams)?event.streams:[]) {
+      const name=String(stream?.name||'').trim();
+      if (!name || name.length>100 || stream.vip === true || isLowQuality(name)) continue;
+      try {
+        const u=new URL(stream.url);
+        if(u.protocol!=='https:' || u.hostname!=='shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) continue;
+        const id=Buffer.from(`https://shoewiki.click/bintv${u.pathname}`).toString('base64url');
+        const lang=/\b(?:spanish|italian|german|french|arabic|portuguese)\b/i.test(name)?'other':'en';
+        const entry=makeEntry('bintv',name,`https://bintv-sources.pages.dev/?id=${id}`,lang,/\b(?:4k|uhd)\b/i.test(name)?'4K':'BinTV · Event',{eventSession:title.slice(0,120)});
+        if(entry) {entry.id=`auto-bintv-${crypto.createHash('sha256').update(`bintv:${entry.url}:${title.toLowerCase()}`).digest('hex').slice(0,16)}`;result.push(entry);}
+      } catch (_) { /* ignore malformed player */ }
+    }
+  }
+  return result;
+}
 // Region-specific channels with documented F1 coverage; these are mixed-sport
 // 24/7 feeds, so they can show other programmes between F1 sessions.
 const F1_BROADCAST_CHANNELS = [
@@ -448,7 +472,11 @@ function createAutoResolver({ fetcher = fetch, ttl = 600000, clock = Date.now, r
           if (provider === 'bintv' && Array.isArray(data?.channels)) data=normalizeBinTVChannels(data);
           if (provider === 'bintv' && !Array.isArray(data?.['24/7 Channels']) && !Array.isArray(data?.['Live Events'])) throw Error('Invalid BinTV catalogue');
           const entries=({ppv:parsePpv,strmfree:parseStrmfree,strmfreeSky:parseStrmfreeSky,embdlol:parseEmb,cdnlive:parseCdnLive,bintv:parseBinTV,timstreams:parseTimChannels,zlive:parseZliveMotorsport,matchora:parseMatchoraF1})[provider](data,now);
-          if (provider === 'bintv') { try { entries.push(...parseBinTVEventPages(await get(BINTV_EVENT_FEED,6500),clock())); } catch (_) { /* channels still work if event catalogue fails */ } }
+          if (provider === 'bintv') {
+            const eventFeeds=await Promise.allSettled([get(BINTV_EVENT_FEED,6500),get('https://tim-streams.com/api/live-upcoming',6500)]);
+            try { if (eventFeeds[0].status === 'fulfilled') entries.push(...parseBinTVEventPages(eventFeeds[0].value,clock())); } catch (_) {}
+            try { if (eventFeeds[1].status === 'fulfilled') entries.push(...parseBinTimEvents(eventFeeds[1].value,clock())); } catch (_) {}
+          }
           return {provider, ok:true, entries};
         } catch {
           const binAge = lastBinTV ? clock() - lastBinTV.at : Infinity;
@@ -539,4 +567,4 @@ function filterDisabledAutoStreams(streams, sources) {
   const disabled = new Set(sources?.autoDisabled || []);
   return withAutoControlKeys(streams).filter(item => item.provider !== 'hakunamatata' && !disabled.has(item.controlKey));
 }
-module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1};
+module.exports={readBoundedCatalogue,withAutoControlKeys,filterDisabledAutoStreams,createAutoResolver,parseWeelo,parseRacingLap,parsePpv,parseStrmfree,parseStrmfreeSky,parseCdnLive,parseEmb,parseBinTV,normalizeBinTVChannels,parseBinTVEventPages,parseTimChannels,parseZliveMotorsport,parseMatchoraF1,parseBinTimEvents};

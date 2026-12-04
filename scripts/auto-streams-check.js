@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport, parseMatchoraF1 } = require('../auto-streams');
+const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, parseWeelo, parseRacingLap, parsePpv, parseStrmfree, parseStrmfreeSky, parseCdnLive, parseEmb, parseBinTV, parseTimChannels, parseZliveMotorsport, parseMatchoraF1, parseBinTimEvents } = require('../auto-streams');
 (async () => {
   const now=100000;
   const weelo=parseWeelo({events:[{series_key:'f2',start:now,end:now+30,channels:[{name:'F2',stream:'abcdef'}]}, {series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'International Feed',stream:'abcdef',lang:'EN'}, {name:'Charles Leclerc',stream:'xyzdef',lang:'FR'}]}]},now);
@@ -20,7 +20,7 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(parseRacingLap({api:'racinglap',version:1,events:[]},now),[]);
   assert.throws(()=>parseRacingLap({events:[]},now));
   let used=[];const raceResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?racing:{events:[],streams:[],channels:[]})}}});
-  let listed=await raceResolver.list();assert.equal(used.length,13);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
+  let listed=await raceResolver.list();assert.equal(used.length,14);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
   used=[];const legacyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{}:url.includes('weelo.live/players/events')?{events:[{series_key:'f1',start:now,end:now+100,live:true,channels:[{name:'F1 TV',stream:'abcdef',lang:'en'}]}]}:{})}}});
   listed=await legacyResolver.list();assert(used.some(x=>x.includes('weelo.live/players/events')));assert.equal(listed.providers.find(x=>x.provider==='weelo').fallback,true);assert(listed.streams.some(x=>x.provider==='weelo'&&x.label==='F1 TV'));
   used=[];const emptyResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?{api:'racinglap',version:1,events:[]}:{})}}});
@@ -102,6 +102,11 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const allBin = parseBinTV({'24/7 Channels':[{Name:'Sky Sports F1',Status:'Live',Streams:[{Name:'French',Iframe:good},{Name:'SD | English',Iframe:good}]}], 'Live Events':[{Name:'Formula 1 Abu Dhabi Grand Prix - Race',Category:'Motorsport',Status:'Live',Streams:[{Name:'CANAL+ Sport',Iframe:rotated},{Name:'SD | Bad',Iframe:good}]}]});
   assert.deepEqual(allBin.map(x=>x.label),['Sky Sports F1 · French','CANAL+ Sport']);
   assert.equal(allBin[0].tab,'other');
+  const eventTime = new Date(now*1000).toISOString().slice(0,16);
+  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'Fake',url:'https://evil.test/anything'},{name:'VIP',url:'https://shoewiki.click/x',vip:true}]}]},now*1000);
+  assert.deepEqual(binEventFeeds.map(x=>x.label),['Sky Sports F1','Sky Sports F1 UHD']);
+  assert(binEventFeeds.every(x=>x.provider==='bintv' && x.eventSession.includes('Practice 1')));
+  assert.equal(binEventFeeds[1].tag,'4K');
   const emb=parseEmb({channels:[{channelname:'f1frisky',id:'abc'},{channelname:'f1friesp',id:'def'}, {channelname:'f1fri540p',id:'x'}, {channelname:'football',id:'xyz'}]});assert.equal(emb.length,2);assert.equal(emb[1].tab,'other');
   const currentEmb = parseEmb({channels: ['skyf1_en','f1_appletv','daznf1_hd','skyf1de','skyf1it','skyf1uhd','ssmotorsport_sd','Sky Sport Event 1','skyf1_540p'].map((channelname,i)=>({channelname,id:`id-${i}`}))});
   assert.equal(currentEmb.length,6);
@@ -146,7 +151,7 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.equal(parseEmb({channels:[{channelname:'skyf1_en',id:'../bad'}]}).length,0);
 
   let calls=0; const resolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{calls++;return {ok:true,text:async()=>String(url).includes('racinglap.net')?'{"api":"racinglap","version":1,"events":[]}':'{"events":[],"streams":[],"channels":[]}'}}});
-  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,13);
+  await Promise.all([resolver.list(),resolver.list()]);await resolver.list();assert.equal(calls,14);
   const wikiResolver=createAutoResolver({clock:()=>now*1000,fetcher:async()=>({ok:true,text:async()=>'{}'}),resolveDynamic:async path=>({url:path==='wikisport/1'?'https://siempreon.shop/fslivepro.php?stream=F81':''})});
   const wiki=await wikiResolver.list();assert.equal(wiki.streams.filter(x=>x.provider==='wikisport').length,1);assert.equal(wiki.streams.find(x=>x.provider==='wikisport').sourceId,'wikisport');
   assert.equal(filterDisabledAutoStreams(wiki.streams,{disabled:['wikisport']}).filter(x=>x.provider==='wikisport').length,1);
