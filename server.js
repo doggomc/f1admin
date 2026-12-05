@@ -27,9 +27,10 @@ let discordBot = null;
 // periodic heartbeat is recorded or sent.
 const siteConfigStreams = new Set();
 // Each long-lived response keeps a socket and Node buffers alive. Give a
-// bounded number of clients push updates; overflow clients receive the same
-// snapshot and reconnect with a jittered retry instead of consuming RAM forever.
-const SITE_CONFIG_STREAM_LIMIT = Math.min(1024, Math.max(1, Number.parseInt(process.env.SITE_CONFIG_STREAM_LIMIT || '256', 10) || 256));
+// bounded number of clients push updates; overflow clients are sent the snapshot
+// only when they do not already hold it, then reconnect with a jittered retry
+// instead of consuming RAM forever. An idle stream costs no bandwidth.
+const SITE_CONFIG_STREAM_LIMIT = Math.min(1024, Math.max(1, Number.parseInt(process.env.SITE_CONFIG_STREAM_LIMIT || '768', 10) || 768));
 
 const PORT = Number(process.env.PORT) || 3000;
 const CONTROL_ROLE = process.env.CONTROL_ROLE || 'standalone';
@@ -755,7 +756,7 @@ function publicPages() {
 }
 
 function publicConfig() {
-  return {
+  const config = {
     maintenance: state.maintenance,
     pages: publicPages(),
     sources: publicSources(),
@@ -764,6 +765,9 @@ function publicConfig() {
     experimental: state.experimental,
     failover: state.failover
   };
+  // Identifies this exact snapshot, so a viewer that already holds it is not sent it again.
+  config.version = crypto.createHash('sha1').update(JSON.stringify(config)).digest('base64url').slice(0, 16);
+  return config;
 }
 
 function sendSiteConfigEvent(response, config = publicConfig()) {
@@ -833,24 +837,29 @@ app.use(compression({
 }));
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
-  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-  res.setHeader('Content-Security-Policy', [
-    "default-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    "font-src 'self' data:",
-    "img-src 'self' data:",
-    "connect-src 'self'",
-    "frame-src https:",
-    "frame-ancestors 'self'",
-    "media-src 'self' data: https:",
-    "form-action 'self'"
-  ].join('; '));
-  if (PRODUCTION) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  // These policies protect the control panel's documents. API responses carry no
+  // document (stripped embeds set their own policy), and on a 5 GB monthly
+  // allowance every header is bandwidth, so they are not sent to /api callers.
+  if (!req.path.startsWith('/api/')) {
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Content-Security-Policy', [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
+      "img-src 'self' data:",
+      "connect-src 'self'",
+      "frame-src https:",
+      "frame-ancestors 'self'",
+      "media-src 'self' data: https:",
+      "form-action 'self'"
+    ].join('; '));
+    if (PRODUCTION) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   if (req.path.startsWith('/admin/api') || req.path === '/healthz') res.setHeader('Cache-Control', 'no-store');
   next();
 });
@@ -1083,6 +1092,7 @@ const AUTO_SNAPSHOT_RETRY_MS = 60_000;
 let autoSnapshot = null;
 let autoSnapshotPending = null;
 let autoSnapshotFailedAt = 0;
+let autoLastRequestAt = 0;
 
 function packJson(text, etag) {
   const str = String(text);
@@ -1131,13 +1141,15 @@ function refreshAutoSnapshot() {
 function startAutoWarmup() {
   const warm = () => { void refreshAutoSnapshot(); };
   warm();
-  const timer = setInterval(warm, AUTO_SNAPSHOT_WARMUP_MS);
+  // Only while viewers are active: an idle backend should not keep polling providers.
+  const timer = setInterval(() => { if (Date.now() - autoLastRequestAt < AUTO_SNAPSHOT_WARMUP_MS * 2) warm(); }, AUTO_SNAPSHOT_WARMUP_MS);
   if (typeof timer.unref === 'function') timer.unref();
 }
 stateReady.then(startAutoWarmup, () => {});
 
 app.get('/api/stream/auto', async (req, res) => {
   await stateReady;
+  autoLastRequestAt = Date.now();
   const key = autoSnapshotKey();
   const retryAllowed = Date.now() - autoSnapshotFailedAt > AUTO_SNAPSHOT_RETRY_MS;
   let snapshot = autoSnapshot && autoSnapshot.key === key ? autoSnapshot : null;
@@ -1157,9 +1169,9 @@ app.get('/api/stream/auto', async (req, res) => {
     setNoStore(res);
     return res.status(503).json({ error: 'Auto-Streams unavailable.', code: 'unavailable' });
   }
-  // Force Live can change at any moment; never let a browser reuse a window from before a toggle.
-  if (state.streamWindow.active) setNoStore(res);
-  else res.setHeader('Cache-Control', 'public, max-age=30');
+  // Always revalidated, never reused blindly: an unchanged poll is an empty 304,
+  // and a Force Live toggle changes the ETag at once.
+  res.setHeader('Cache-Control', 'no-cache');
   return sendPacked(req, res, snapshot.pack, 'application/json; charset=utf-8');
 });
 
@@ -1479,7 +1491,7 @@ app.get('/api/site/config', async (req, res) => {
   sendPacked(req, res, currentSiteConfigPack(), 'application/json; charset=utf-8');
 });
 
-app.get('/api/site/updates', async (_req, res) => {
+app.get('/api/site/updates', async (req, res) => {
   await stateReady;
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1487,22 +1499,26 @@ app.get('/api/site/updates', async (_req, res) => {
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
+  // A viewer that already holds this exact snapshot (?v=<version>) is sent nothing.
+  const config = publicConfig();
+  const held = String(req.query.v || '').slice(0, 40) === config.version;
+
   if (siteConfigStreams.size >= SITE_CONFIG_STREAM_LIMIT) {
     // A normal EventSource reconnects after this snapshot. Jitter spreads the
     // overflow load; no viewer identities or periodic heartbeat are stored.
     res.write(`: snapshot-only under load\nretry: ${90000 + Math.floor(Math.random() * 60000)}\n\n`);
-    sendSiteConfigEvent(res);
+    if (!held) sendSiteConfigEvent(res, config);
     return res.end();
   }
   const removeStream = () => siteConfigStreams.delete(res);
   res.once('close', removeStream);
   res.once('error', removeStream);
   siteConfigStreams.add(res);
-  // This is a one-time retry hint, not a periodic heartbeat. Every reconnect
-  // receives a fresh snapshot before listening for subsequent Race Control edits.
+  // This is a one-time retry hint, not a periodic heartbeat. A reconnect is sent
+  // the snapshot only when it does not already hold it, then listens for edits.
   res.write(': config stream open\nretry: 30000\n\n');
   res.flush?.();
-  sendSiteConfigEvent(res);
+  if (!held) sendSiteConfigEvent(res, config);
 });
 
 function isHelpPausedByAdmin() {
