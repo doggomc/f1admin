@@ -26,11 +26,26 @@ let discordBot = null;
 // One ephemeral response per visible public tab; no visitor identity or
 // periodic heartbeat is recorded or sent.
 const siteConfigStreams = new Set();
-// Each long-lived response keeps a socket and Node buffers alive. Give a
-// bounded number of clients push updates; overflow clients are sent the snapshot
-// only when they do not already hold it, then reconnect with a jittered retry
-// instead of consuming RAM forever. An idle stream costs no bandwidth.
-const SITE_CONFIG_STREAM_LIMIT = Math.min(1024, Math.max(1, Number.parseInt(process.env.SITE_CONFIG_STREAM_LIMIT || '768', 10) || 768));
+// Each long-lived response keeps a socket and some memory alive, but an idle
+// stream costs no bandwidth, so the audience is kept connected rather than
+// pushed into a reconnect loop. Two guards keep that safe on a small instance:
+// the process's open-file limit, and a memory ceiling. A viewer that does not
+// get a stream is sent the snapshot only when it does not already hold it, then
+// reconnects with a jittered retry.
+function openFileSoftLimit() {
+  try {
+    const row = fs.readFileSync('/proc/self/limits', 'utf8').split('\n').find((line) => line.startsWith('Max open files'));
+    const soft = Number.parseInt(String(row || '').replace(/^Max open files\s+/, ''), 10);
+    return Number.isFinite(soft) && soft > 0 ? soft : 0;
+  } catch (_) { return 0; }
+}
+const OPEN_FILE_SOFT_LIMIT = openFileSoftLimit();
+const SITE_CONFIG_STREAM_LIMIT = (() => {
+  const requested = Math.max(1, Number.parseInt(process.env.SITE_CONFIG_STREAM_LIMIT || '10000', 10) || 10000);
+  // Leave room for API requests, provider calls and the control panel.
+  return OPEN_FILE_SOFT_LIMIT ? Math.min(requested, Math.floor(OPEN_FILE_SOFT_LIMIT * 0.8)) : requested;
+})();
+const SITE_CONFIG_STREAM_RSS_LIMIT = Math.max(128, Number.parseInt(process.env.SITE_CONFIG_STREAM_MEMORY_MB || '400', 10) || 400) * 1024 * 1024;
 
 const PORT = Number(process.env.PORT) || 3000;
 const CONTROL_ROLE = process.env.CONTROL_ROLE || 'standalone';
@@ -950,7 +965,11 @@ app.use(async (req, res, next) => {
   return res.status(503).json({ error: 'Stream relays are disabled by Race Control.', code: 'relays-disabled' });
 });
 
-app.get('/healthz', (_req, res) => res.json({ ok: true }));
+app.get('/healthz', (_req, res) => res.json({
+  ok: true,
+  // Static capacity only: no viewer counts are kept or reported.
+  configStreams: { limit: SITE_CONFIG_STREAM_LIMIT, openFileLimit: OPEN_FILE_SOFT_LIMIT || null, memoryGuardMb: Math.round(SITE_CONFIG_STREAM_RSS_LIMIT / 1048576) }
+}));
 
 /* 4K feed resolver — public, no Discord membership required. The site asks for the
    address and plays it; joining the Discord is an optional nudge in the UI. */
@@ -1503,7 +1522,8 @@ app.get('/api/site/updates', async (req, res) => {
   const config = publicConfig();
   const held = String(req.query.v || '').slice(0, 40) === config.version;
 
-  if (siteConfigStreams.size >= SITE_CONFIG_STREAM_LIMIT) {
+  const hasRoom = siteConfigStreams.size < SITE_CONFIG_STREAM_LIMIT && process.memoryUsage.rss() < SITE_CONFIG_STREAM_RSS_LIMIT;
+  if (!hasRoom) {
     // A normal EventSource reconnects after this snapshot. Jitter spreads the
     // overflow load; no viewer identities or periodic heartbeat are stored.
     res.write(`: snapshot-only under load\nretry: ${90000 + Math.floor(Math.random() * 60000)}\n\n`);
@@ -2188,6 +2208,7 @@ if (process.env.DISCORD_BOT_TOKEN) {
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`[Race Control] listening on port ${PORT}; site=${SITE_URL}`);
+  console.log(`[Race Control] config streams: up to ${SITE_CONFIG_STREAM_LIMIT} open (open-file limit ${OPEN_FILE_SOFT_LIMIT || 'unknown'}, memory guard ${Math.round(SITE_CONFIG_STREAM_RSS_LIMIT / 1048576)} MB)`);
   console.log(`[Race Control] storage=${UPSTASH_ENABLED ? 'Upstash configured' : fileStoreReady ? 'local disk only' : 'memory only'}`);
   if (!UPSTASH_ENABLED) console.warn('[Storage] Configure Upstash or a Render persistent disk if control settings must survive redeploys.');
 });
