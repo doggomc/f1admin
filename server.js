@@ -1494,6 +1494,127 @@ app.get('/api/stream/uhd', async (_req, res) => {
 });
 
 
+// ── Temporary site notice: one shared "Please Continue" counter ──
+// The browser sends a random per-browser token and each token counts once. A
+// daily cap per client address keeps one network from inflating the total; a
+// small in-memory limiter keeps a flood of posts off this process. The total
+// lives in Upstash when it is configured, otherwise in DATA_DIR, otherwise in
+// this process only.
+const NOTICE_SUPPORT_KEY = 'freef1:notice:support:v1';
+const NOTICE_SUPPORT_FILE = path.join(DATA_DIR, 'notice-support.json');
+const NOTICE_SUPPORT_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const NOTICE_SUPPORT_ADDRESS_DAILY_CAP = 20;
+const NOTICE_SUPPORT_CACHE_MS = 5000;
+const NOTICE_SUPPORT_POST_LIMIT = 30;
+const NOTICE_SUPPORT_POST_WINDOW_MS = 60 * 1000;
+let noticeSupportLocal = null; // { count, tokens: Map<hash, ms>, addresses: Map<hash, { day, count }> }
+let noticeSupportCache = { count: 0, at: 0 };
+const noticeSupportPosts = new Map();
+
+function noticeSupportStore() {
+  return UPSTASH_ENABLED ? 'upstash' : fileStoreReady ? 'file' : 'memory';
+}
+function noticeSupportDay() {
+  return new Date().toISOString().slice(0, 10).replace(/-/g, '');
+}
+function noticeSupportAddress(req) {
+  // Cloudflare sets cf-connecting-ip to the real visitor and refuses requests
+  // that carry a forged one; fall back to the proxy-aware address otherwise.
+  return sanitizeIp(req.headers['cf-connecting-ip'] || req.ip || req.socket.remoteAddress || 'unknown');
+}
+function noticeSupportHash(value) {
+  return crypto.createHash('sha256').update(`${value}|${ADMIN_SECRET || 'freef1'}`).digest('base64url').slice(0, 24);
+}
+function noticeSupportCount(value) {
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
+function noticeSupportLoadLocal() {
+  if (noticeSupportLocal) return noticeSupportLocal;
+  const stored = readLocalJson(NOTICE_SUPPORT_FILE);
+  const today = noticeSupportDay();
+  const tokens = new Map();
+  const addresses = new Map();
+  for (const [hash, at] of Object.entries(stored?.tokens || {})) if (Number(at) > Date.now() - NOTICE_SUPPORT_TOKEN_TTL_MS) tokens.set(hash, Number(at));
+  for (const [hash, entry] of Object.entries(stored?.addresses || {})) if (entry?.day === today && noticeSupportCount(entry.count) !== null) addresses.set(hash, { day: today, count: Number(entry.count) });
+  noticeSupportLocal = { count: noticeSupportCount(stored?.count) ?? 0, tokens, addresses };
+  return noticeSupportLocal;
+}
+function noticeSupportSaveLocal() {
+  const local = noticeSupportLocal;
+  const cutoff = Date.now() - NOTICE_SUPPORT_TOKEN_TTL_MS;
+  const today = noticeSupportDay();
+  for (const [hash, at] of local.tokens) if (!(at > cutoff)) local.tokens.delete(hash);
+  for (const [hash, entry] of local.addresses) if (entry.day !== today) local.addresses.delete(hash);
+  return writeLocalJson(NOTICE_SUPPORT_FILE, { count: local.count, tokens: Object.fromEntries(local.tokens), addresses: Object.fromEntries(local.addresses) });
+}
+async function noticeSupportRead(force = false) {
+  if (!force && Date.now() - noticeSupportCache.at < NOTICE_SUPPORT_CACHE_MS) return noticeSupportCache.count;
+  let count = 0;
+  if (UPSTASH_ENABLED) count = noticeSupportCount((await upstashRequest(['GET', NOTICE_SUPPORT_KEY], 3000))?.result) ?? 0;
+  else count = noticeSupportLoadLocal().count;
+  noticeSupportCache = { count, at: Date.now() };
+  return count;
+}
+async function noticeSupportAdd(tokenHash, addressHash) {
+  if (!UPSTASH_ENABLED) {
+    const local = noticeSupportLoadLocal();
+    const today = noticeSupportDay();
+    if (local.tokens.has(tokenHash)) return { counted: false, count: local.count };
+    const address = local.addresses.get(addressHash) || { day: today, count: 0 };
+    if (address.count >= NOTICE_SUPPORT_ADDRESS_DAILY_CAP) return { counted: false, count: local.count };
+    local.tokens.set(tokenHash, Date.now());
+    local.addresses.set(addressHash, { day: today, count: address.count + 1 });
+    local.count += 1;
+    noticeSupportSaveLocal();
+    noticeSupportCache = { count: local.count, at: Date.now() };
+    return { counted: true, count: local.count };
+  }
+  const claim = await upstashRequest(['SET', `${NOTICE_SUPPORT_KEY}:token:${tokenHash}`, '1', 'NX', 'EX', Math.floor(NOTICE_SUPPORT_TOKEN_TTL_MS / 1000)], 3000);
+  if (claim?.result !== 'OK') return { counted: false, count: await noticeSupportRead(true) };
+  const addressKey = `${NOTICE_SUPPORT_KEY}:address:${addressHash}:${noticeSupportDay()}`;
+  const cap = await upstashRequest([['INCR', addressKey], ['EXPIRE', addressKey, 86400]], 3000);
+  const addressCount = noticeSupportCount(Array.isArray(cap) ? cap[0]?.result : cap?.result);
+  if (addressCount !== null && addressCount > NOTICE_SUPPORT_ADDRESS_DAILY_CAP) return { counted: false, count: await noticeSupportRead(true) };
+  const count = noticeSupportCount((await upstashRequest(['INCR', NOTICE_SUPPORT_KEY], 3000))?.result) ?? await noticeSupportRead(true);
+  noticeSupportCache = { count, at: Date.now() };
+  return { counted: true, count };
+}
+
+app.get('/api/notice/support', async (_req, res) => {
+  setNoStore(res);
+  try {
+    return res.json({ count: await noticeSupportRead(), store: noticeSupportStore() });
+  } catch (error) {
+    console.error('[notice] support read failed:', error?.message || error);
+    return res.status(503).json({ error: 'The counter is temporarily unavailable.', code: 'unavailable' });
+  }
+});
+
+app.post('/api/notice/support', async (req, res) => {
+  setNoStore(res);
+  const token = String(req.query.t || '');
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return res.status(400).json({ error: 'Invalid support token.', code: 'bad-request' });
+  const address = noticeSupportAddress(req);
+  const now = Date.now();
+  const record = noticeSupportPosts.get(address);
+  if (record && record.resetAt > now && record.count >= NOTICE_SUPPORT_POST_LIMIT) {
+    res.setHeader('Retry-After', String(Math.max(1, Math.ceil((record.resetAt - now) / 1000))));
+    return res.status(429).json({ error: 'Too many requests.', code: 'rate-limited' });
+  }
+  if (!record || record.resetAt <= now) noticeSupportPosts.set(address, { count: 1, resetAt: now + NOTICE_SUPPORT_POST_WINDOW_MS });
+  else record.count += 1;
+  if (noticeSupportPosts.size > 5000) {
+    for (const [key, value] of noticeSupportPosts) if (value.resetAt <= now) noticeSupportPosts.delete(key);
+  }
+  try {
+    return res.json(await noticeSupportAdd(noticeSupportHash(token), noticeSupportHash(address)));
+  } catch (error) {
+    console.error('[notice] support add failed:', error?.message || error);
+    return res.status(503).json({ error: 'The counter is temporarily unavailable.', code: 'unavailable' });
+  }
+});
+
 // The public snapshot only changes when Race Control does, so it is kept
 // compressed and ready to send instead of being rebuilt for every viewer.
 let siteConfigPack = null;

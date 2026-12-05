@@ -148,6 +148,23 @@ function nextConfigEvent(reader) {
     const helpNoToken = await request('/api/help/ticket/status', { headers: { Origin: 'https://freef1.netlify.app' } });
     check('ticket status requires a browser bearer key', helpNoToken.response.status === 401);
 
+    const supportCount = await request('/api/notice/support', { headers: { Origin: 'https://freef1.netlify.app' } });
+    check('notice support counter is public, uncached and starts at zero',
+      supportCount.response.status === 200 && supportCount.body.count === 0 && supportCount.body.store === 'file' && supportCount.response.headers.get('cache-control') === 'no-store');
+    const supportBad = await request('/api/notice/support?t=short', { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
+    check('notice support rejects a malformed browser token', supportBad.response.status === 400);
+    const supportToken = 'abcdefghijklmnopqrstuvwxyz012345';
+    const supportFirst = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportAgain = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportSecond = await request('/api/notice/support?t=zyxwvutsrqponmlkjihgfedcba987654', { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportAfter = await request('/api/notice/support', { headers: { Origin: 'https://freef1.netlify.app' } });
+    check('notice support counts each browser once',
+      supportFirst.response.status === 200 && supportFirst.body.counted === true && supportFirst.body.count === 1 &&
+      supportAgain.body.counted === false && supportAgain.body.count === 1 &&
+      supportSecond.body.counted === true && supportSecond.body.count === 2 && supportAfter.body.count === 2);
+    const supportDenied = await request('/api/notice/support', { method: 'POST', headers: { Origin: 'https://evil.example' } });
+    check('notice support refuses untrusted browser origins', supportDenied.response.status === 403);
+
     updateController = new AbortController();
     const siteUpdates = await fetch(`${base}/api/site/updates`, {
       headers: { Origin: 'https://freef1.netlify.app', Accept: 'text/event-stream' },
