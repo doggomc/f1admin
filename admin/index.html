@@ -268,11 +268,12 @@
               <div><span class="card-kicker">Live presence</span><h2 id="audienceHeading">Audience</h2></div>
               <button class="btn btn-sm" type="button" id="loadViewerPeaks">Refresh snapshot</button>
             </div>
-            <p class="section-note">Open page connections and their all-time peaks. Not unique people or confirmed playback. The snapshot only updates when requested.</p>
+            <p class="section-note">Open page connections and their all-time peaks, plus anonymous totals for the last seven days. Not unique people or confirmed playback. The snapshot only updates when requested.</p>
             <div class="audience-empty" id="audienceEmpty"><span class="audience-empty-icon" aria-hidden="true">◉</span><div><strong>Ready when you are</strong><small>Load a snapshot to see where pages are open.</small></div></div>
             <p class="status-line" id="viewerPeaksMessage" role="status"></p>
             <div class="audience-sites" id="viewerPeaksResults"></div>
-            <p class="audience-footnote">Main and backup are separate. Aggregate statistics are public. Pages without a counter connection are not included.</p>
+            <div class="audience-sites" id="audienceTotals"></div>
+            <p class="audience-footnote">Main and backup are separate. Live presence is a public aggregate; the totals are shown only here and hold counts, never addresses or people. Pages without a counter connection are not included in live presence.</p>
           </section>
           <!-- NEW: Page Control (Partial Outage per Category) -->
           <section class="panel-card inset-hl" id="pageControlSection" aria-labelledby="pageControlHeading">

@@ -7,8 +7,10 @@ const raceWeekend = createRaceWeekend();
  * The public site is a static Netlify app. This Render process serves the
  * authenticated control panel, a small public configuration snapshot and
  * push-only config stream, plus an optional text-only Help-ticket API and
- * Discord bot. It does not proxy streams, sports data, or media, and it does
- * not collect visitor presence, page history, heartbeats, or analytics.
+ * Discord bot. It does not proxy streams, sports data, or media. It keeps
+ * anonymous audience totals (counts by country, device, page and provider)
+ * from requests it already receives, and stores no address, cookie or
+ * per-visitor record.
  */
 const crypto = require('crypto');
 const zlib = require('zlib');
@@ -18,13 +20,15 @@ const cookieSession = require('cookie-session');
 const fs = require('fs');
 const path = require('path');
 const { HelpTicketService, HELP_CATEGORIES } = require('./support-tickets');
+const { createAudience } = require('./analytics');
 
 const app = express();
 app.disable('x-powered-by');
 let discordBot = null;
 
 // One ephemeral response per visible public tab; no visitor identity or
-// periodic heartbeat is recorded or sent.
+// periodic heartbeat is recorded or sent. Opening one is counted as an
+// anonymous page open (see analytics.js).
 const siteConfigStreams = new Set();
 // Each long-lived response keeps a socket and some memory alive, but an idle
 // stream costs no bandwidth, so the audience is kept connected rather than
@@ -480,6 +484,30 @@ function parseRedisJson(value) {
   try { return JSON.parse(String(value)); } catch (_) { return null; }
 }
 
+// ── Anonymous audience totals ──
+// Counts only, taken from requests that already arrive: the page-open stream,
+// the cockpit's stream-list refresh and relayed player loads. One key per UTC
+// day and instance, so the main and backup backends never overwrite each other.
+// The day is written at most every five minutes and only when it changed.
+const AUDIENCE_RETENTION_SECONDS = 30 * 86400;
+const AUDIENCE_INSTANCE = String(process.env.RENDER_SERVICE_NAME || CONTROL_ROLE || 'local').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'local';
+const VIEWER_COUNTER_ORIGIN = String(process.env.VIEWER_COUNTER_ORIGIN || 'https://freef1-viewer-counter.calvinbotha1julie.workers.dev').replace(/\/+$/, '');
+const audienceKey = day => `freef1:audience:v1:${AUDIENCE_INSTANCE}:${day}`;
+const audienceFile = day => path.join(DATA_DIR, `audience-${AUDIENCE_INSTANCE}-${day}.json`);
+const audience = createAudience({
+  instance: AUDIENCE_INSTANCE,
+  secret: ADMIN_SECRET || 'freef1',
+  store: UPSTASH_ENABLED ? {
+    name: 'upstash',
+    async load(day) { return parseRedisJson((await upstashRequest(['GET', audienceKey(day)], 3000))?.result); },
+    async save(day, value) { await upstashRequest(['SET', audienceKey(day), JSON.stringify(value), 'EX', String(AUDIENCE_RETENTION_SECONDS)], 5000); }
+  } : {
+    name: fileStoreReady ? 'file' : 'memory',
+    async load(day) { return readLocalJson(audienceFile(day)); },
+    async save(day, value) { writeLocalJson(audienceFile(day), value); }
+  }
+});
+
 const HELP_RATE_LIMIT_SECRET = crypto.randomBytes(32);
 let helpStorageReady = false;
 let helpStorageMode = 'unavailable';
@@ -906,6 +934,32 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Expose-Headers', isWeellzRelay ? 'Date, Retry-After' : 'Retry-After');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// Audience totals ride on requests that were already coming. Nothing is added
+// to any response and no request is made for them. The page's own summary, when
+// present, is the `a=` query parameter on the page-open stream.
+const AUDIENCE_PLAYER_ROUTES = new Map([
+  ['/api/stream/weellz-embed', 'weellz'],
+  ['/api/stream/embdlol-embed', 'embdlol'],
+  ['/api/stream/ppv-embed', 'ppv'],
+  ['/api/stream/strmfree-embed', 'strmfree'],
+  ['/api/stream/resolve', 'dynamic-link'],
+  ['/api/stream/uhd', 'uhd'],
+  ['/api/stream/weelo', 'weelo']
+]);
+app.use((req, res, next) => {
+  if (req.method !== 'GET') return next();
+  const address = sanitizeIp(req.headers['cf-connecting-ip'] || req.ip || req.socket.remoteAddress || 'unknown');
+  if (req.path === '/api/site/updates') {
+    audience.recordPageOpen({ address, country: req.headers['cf-ipcountry'], agent: req.headers['user-agent'], summary: req.query.a });
+  } else if (req.path === '/api/stream/auto') {
+    audience.recordCockpitPoll({ address });
+  } else {
+    const route = AUDIENCE_PLAYER_ROUTES.get(req.path);
+    if (route) audience.recordPlayerLoad({ address, route });
+  }
   next();
 });
 
@@ -1919,7 +1973,7 @@ app.get('/admin/api/stream/auto-test', async (_req, res) => {
 app.get('/admin/api/viewer-peaks', async (_req, res) => {
   try {
     const results = await Promise.all(['main', 'backup'].map(async site => {
-      const response = await fetch(`https://freef1-viewer-counter.calvinbotha1julie.workers.dev/admin/peaks?site=${site}`, {
+      const response = await fetch(`${VIEWER_COUNTER_ORIGIN}/admin/peaks?site=${site}`, {
         signal: AbortSignal.timeout(10000), redirect: 'error'
       });
       if (!response.ok) throw new Error('Counter unavailable');
@@ -1928,6 +1982,26 @@ app.get('/admin/api/viewer-peaks', async (_req, res) => {
     }));
     return res.json({ sites: results });
   } catch { return res.status(503).json({ error: 'Could not load viewer peaks. Check the counter service.' }); }
+});
+
+// Anonymous audience totals for the last days, plus the in-page event totals the
+// viewer counter has collected. Loaded only when the dashboard asks for it.
+app.get('/admin/api/audience', async (req, res) => {
+  const days = Math.min(30, Math.max(1, Math.floor(Number(req.query.days) || 7)));
+  try {
+    const backend = await audience.snapshot(days);
+    let counter = null;
+    try {
+      const response = await fetch(`${VIEWER_COUNTER_ORIGIN}/admin/audience?site=${AUDIENCE_INSTANCE.includes('backup') ? 'backup' : 'main'}&days=${days}`, {
+        signal: AbortSignal.timeout(10000), redirect: 'error'
+      });
+      if (response.ok) counter = await response.json();
+    } catch (_) { /* the counter is optional; its totals simply stay hidden */ }
+    return res.json({ backend, counter });
+  } catch (error) {
+    console.error('[audience] snapshot failed:', error?.message || error);
+    return res.status(503).json({ error: 'Audience totals are temporarily unavailable.' });
+  }
 });
 
 app.get('/admin/api/headquarters', async (_req, res) => {

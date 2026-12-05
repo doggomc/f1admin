@@ -1268,6 +1268,73 @@ function renderAudience(sites) {
     container.append(section);
   }
 }
+const AUDIENCE_EVENT_GROUPS = ['chip', 'play', 'fail', 'slow', 'fallback'];
+const AUDIENCE_EVENT_NAMES = { chip: 'Chips clicked', play: 'Feeds that played', fail: 'Feeds that failed', slow: 'Slow starts', fallback: 'Fallbacks' };
+function audienceList(title, pairs, limit = 8) {
+  const details = audienceElement('details', 'audience-sessions');
+  details.append(audienceElement('summary', '', `${title} · ${pairs.length}`));
+  for (const [name, count] of pairs.slice(0, limit)) {
+    const row = audienceElement('div', 'audience-session-row');
+    row.append(audienceElement('span', '', name), audienceElement('strong', '', Number(count).toLocaleString()));
+    details.append(row);
+  }
+  if (pairs.length > limit) details.append(audienceElement('p', 'audience-muted', `and ${pairs.length - limit} more`));
+  return details;
+}
+/* Counts only: opens, an estimate of visitors, and breakdowns for the newest day with data. */
+function renderAudienceTotals(data) {
+  const container = $('audienceTotals'); container.replaceChildren();
+  const days = data && data.backend && Array.isArray(data.backend.days) ? data.backend.days : [];
+  if (!days.length) return;
+  const section = audienceElement('section', 'audience-site');
+  const heading = audienceElement('div', 'audience-site-head');
+  heading.append(audienceElement('strong', '', 'Last days · anonymous totals'), audienceElement('span', 'audience-total', `kept in ${data.backend.store}`));
+  section.append(heading);
+  const rows = audienceElement('div', 'audience-rows');
+  const header = audienceElement('div', 'audience-columns audience-wide');
+  header.append(audienceElement('span', '', 'Day'), audienceElement('span', '', 'Opens'), audienceElement('span', '', 'Visitors'), audienceElement('span', '', 'Cockpit'));
+  rows.append(header);
+  for (const day of days) {
+    const row = audienceElement('div', 'audience-row audience-wide');
+    row.append(audienceElement('span', 'audience-page', day.day), audienceElement('strong', '', Number(day.opens).toLocaleString()),
+      audienceElement('span', 'audience-peak', `≈ ${Number(day.visitors).toLocaleString()}`), audienceElement('span', 'audience-peak', `≈ ${Number(day.cockpitVisitors).toLocaleString()}`));
+    rows.append(row);
+  }
+  section.append(rows);
+  const latest = days.find(day => day.opens > 0) || days[0];
+  section.append(
+    audienceList(`Countries · ${latest.day}`, latest.countries || []),
+    audienceList('Devices', latest.devices || []),
+    audienceList('Browsers', latest.browsers || []),
+    audienceList('Pages', latest.pages || [], 20),
+    audienceList('Screens', latest.screens || []),
+    audienceList('Languages', latest.languages || []),
+    audienceList('Player loads', latest.playerLoads || [])
+  );
+  const counterDays = data.counter && Array.isArray(data.counter.days) ? data.counter.days : [];
+  const counter = counterDays.find(day => day.views > 0 || (day.events || []).length > 0);
+  if (counter) {
+    const groups = new Map();
+    for (const [key, count] of counter.events || []) {
+      const cut = key.indexOf(':');
+      const type = cut > 0 ? key.slice(0, cut) : key;
+      const label = cut > 0 ? key.slice(cut + 1) : '';
+      if (!groups.has(type)) groups.set(type, []);
+      groups.get(type).push([label, count]);
+    }
+    for (const type of AUDIENCE_EVENT_GROUPS) {
+      const pairs = groups.get(type);
+      if (!pairs) continue;
+      const total = pairs.reduce((sum, [, count]) => sum + Number(count), 0);
+      section.append(audienceList(`${AUDIENCE_EVENT_NAMES[type] || type} · ${total.toLocaleString()} · ${counter.day}`, pairs, 20));
+    }
+    const views = Number(counter.views || 0);
+    const minutes = Math.round(Number(counter.seconds || 0) / 60);
+    const average = views ? Math.round(Number(counter.seconds || 0) / views / 60) : 0;
+    section.append(audienceElement('p', 'audience-muted', `Time on page that day: about ${minutes.toLocaleString()} minutes across ${views.toLocaleString()} page views, ${average.toLocaleString()} minutes on average.`));
+  }
+  container.append(section);
+}
 $('loadViewerPeaks').addEventListener('click', async () => {
   const button = $('loadViewerPeaks'); button.disabled = true;
   setStatusLine('viewerPeaksMessage', 'Loading snapshot…');
@@ -1275,6 +1342,8 @@ $('loadViewerPeaks').addEventListener('click', async () => {
     const data = await api('/viewer-peaks');
     renderAudience(Array.isArray(data.sites) ? data.sites : []);
     $('audienceEmpty').hidden = true;
+    try { renderAudienceTotals(await api('/audience?days=7')); }
+    catch (error) { $('audienceTotals').replaceChildren(audienceElement('p', 'audience-muted', `Totals are unavailable: ${error.message}`)); }
     setStatusLine('viewerPeaksMessage', `Snapshot taken ${new Date().toLocaleTimeString()}.`);
   } catch (error) { setStatusLine('viewerPeaksMessage', error.message, 'error'); }
   finally { button.disabled = false; }

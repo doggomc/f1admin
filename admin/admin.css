@@ -1439,6 +1439,8 @@ button {
 .audience-session-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 9px; color: var(--ink-2); overflow-wrap: anywhere; }
 .audience-session-row strong { color: var(--ink); }
 .audience-footnote { margin: 12px 0 0; }
+.audience-columns.audience-wide, .audience-row.audience-wide { grid-template-columns: minmax(0,1fr) 64px 76px 76px; }
+#audienceTotals:not(:empty) { margin-top: 12px; }
 
 .audience-site-peak { margin: -4px 14px 12px; color: var(--ink-3); font-size: 11px; }
 
