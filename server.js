@@ -1088,7 +1088,7 @@ function packJson(text, etag) {
   const str = String(text);
   const raw = Buffer.from(str, 'utf8');
   return {
-    text: str, raw, etag,
+    text: str, raw, etag: etag || `W/"${crypto.createHash('sha1').update(raw).digest('base64url').slice(0, 20)}"`,
     gzip: zlib.gzipSync(raw, { level: 9 }),
     br: zlib.brotliCompressSync(raw, {
       params: {
@@ -1463,11 +1463,20 @@ app.get('/api/stream/uhd', async (_req, res) => {
 });
 
 
-app.get('/api/site/config', async (_req, res) => {
+// The public snapshot only changes when Race Control does, so it is kept
+// compressed and ready to send instead of being rebuilt for every viewer.
+let siteConfigPack = null;
+function currentSiteConfigPack() {
+  const text = JSON.stringify(publicConfig());
+  if (!siteConfigPack || siteConfigPack.text !== text) siteConfigPack = packJson(text);
+  return siteConfigPack;
+}
+
+app.get('/api/site/config', async (req, res) => {
   await stateReady;
   res.setHeader('Cache-Control', `public, max-age=${SITE_CONFIG_MAX_AGE_SECONDS}`);
   setNetlifyEdgeCache(res, 60, { swr: 30 });
-  res.json(publicConfig());
+  sendPacked(req, res, currentSiteConfigPack(), 'application/json; charset=utf-8');
 });
 
 app.get('/api/site/updates', async (_req, res) => {
