@@ -8,8 +8,10 @@ const CALENDAR_TTL = 12 * HOUR;
 const REFRESH_MS = 10 * 60_000;
 const RETRY_MS = 15 * 60_000;
 const BEFORE_PRACTICE = 3 * HOUR;
-// Jolpica supplies a scheduled start, not an actual finish. Allow 2 hours of racing and 3 afterwards.
-const AFTER_RACE_START = 5 * HOUR;
+// Jolpica supplies a scheduled start, not an actual finish. The window must outlast the
+// race session itself (6 h, see sessionDuration) plus an hour, so a delayed or restarted
+// race never loses its automatic streams while it is still running.
+const AFTER_RACE_START = 7 * HOUR;
 
 // Mirrors the site's session windows (scheduled length plus the same grace) so the
 // cockpit title and the streams it is given always name the same session.
@@ -157,4 +159,4 @@ async function resolveAutoStreams({ enabled, weekend, resolver, clock=Date.now, 
   window = { ...window, serverTime:now, nextCheckAt:Math.min(window.end, window.nextCheckAt, Number(result.updatedAt) + (binFailed ? 60_000 : REFRESH_MS)) };
   return { ...result, window };
 }
-module.exports={createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH_MS,CALENDAR_TTL,chooseFocusSession,canonicalSessionSlug};
+module.exports={createRaceWeekend,parseWeekendWindows,windowAt,resolveAutoStreams,REFRESH_MS,CALENDAR_TTL,AFTER_RACE_START,chooseFocusSession,canonicalSessionSlug};
