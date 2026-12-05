@@ -32,10 +32,11 @@ function question(session) {
 function createPoll({guildId,channelId,event,session,drivers}) {
   return {id:crypto.randomBytes(12).toString('hex'),guildId:String(guildId),channelId:String(channelId),messageId:'',event:String(event.name).slice(0,100),session:String(session.name).slice(0,80),question:question(session),drivers:drivers.map(d=>({id:String(d.num),name:NAMES[d.code] || d.code,team:d.team})),votes:{},closed:false,hiddenDesignVersion:1,createdAt:Date.now()};
 }
-function payload(poll) {
+async function payload(poll) {
   const select = new StringSelectMenuBuilder().setCustomId(`freef1:poll:${poll.id}`).setPlaceholder(poll.closed?'Voting is closed':'Choose a driver · you can change your vote').setMinValues(1).setMaxValues(1).setDisabled(poll.closed).addOptions(poll.drivers.map(d=>({label:`${d.name} · ${d.team}`.slice(0,100),value:d.id})));
   const description = `${poll.question} ${poll.event}, ${poll.session}. ${poll.closed?'Voting closed.':'Voting open; vote totals are hidden.'} Drivers: ${poll.drivers.map(d=>d.name).join(', ')}.`.slice(0,1024);
-  return {files:[{attachment:renderPollImage(poll),name:'freef1-poll.png',description}],components:[new ActionRowBuilder().addComponents(select)],allowedMentions:{parse:[]}};
+  const image = await renderPollImage(poll);
+  return {files:[{attachment:image,name:'freef1-poll.png',description}],components:[new ActionRowBuilder().addComponents(select)],allowedMentions:{parse:[]}};
 }
 function winningDrivers(poll) {
   const counts=Object.create(null);

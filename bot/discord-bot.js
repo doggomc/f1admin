@@ -146,9 +146,9 @@ function driverPanelEmbed(siteUrl) {
   };
 }
 
-function gridPanelPayload(st) {
+async function gridPanelPayload(st) {
   return {
-    files: [{ attachment: renderGridImage(TEAMS), name: 'freef1-grid-2026-v2.png', description: gridDescription(TEAMS) }],
+    files: [{ attachment: await renderGridImage(TEAMS), name: 'freef1-grid-2026-v2.png', description: gridDescription(TEAMS) }],
     components: gridRows(st),
     allowedMentions: { parse: [] },
   };
@@ -200,8 +200,8 @@ function teamRows(emojiIds = {}) {
   }
   return rows;
 }
-function teamPanelPayload(emojiIds = {}) {
-  return {files:[{attachment:renderGridImage(TEAMS,true),name:'freef1-teams-2026.png',description:`2026 teams: ${TEAMS.map(t=>t.name).join(', ')}. Choose one team with the buttons below; tap again to remove.`}],components:teamRows(emojiIds),allowedMentions:{parse:[]}};
+async function teamPanelPayload(emojiIds = {}) {
+  return {files:[{attachment:await renderGridImage(TEAMS,true),name:'freef1-teams-2026.png',description:`2026 teams: ${TEAMS.map(t=>t.name).join(', ')}. Choose one team with the buttons below; tap again to remove.`}],components:teamRows(emojiIds),allowedMentions:{parse:[]}};
 }
 // Remove only known team roles; leave driver and other roles untouched.
 async function changeTeamRole(member, roles, index) {
@@ -771,7 +771,7 @@ function start(deps) {
         const channel = guild.channels.cache.get(panel.channelId) || await guild.channels.fetch(panel.channelId);
         const message = await channel?.messages.fetch(panel.messageId);
         if (!message) continue;
-        const payload = key === 'alerts' ? await alertsPanelPayload() : key === 'grid' ? gridPanelPayload(st) : teamPanelPayload();
+        const payload = key === 'alerts' ? await alertsPanelPayload() : key === 'grid' ? await gridPanelPayload(st) : await teamPanelPayload();
         await message.edit({ files:payload.files, attachments:[], allowedMentions:{parse:[]} });
         panel.designVersion = 2;
         await store.save();
@@ -790,7 +790,7 @@ function start(deps) {
     // retire previous panels (including legacy two-part reaction panels)
     for (const key of ['d1', 'd2', 'grid']) await deleteStoredPanel(guild, st, key);
 
-    const msg = await channel.send(gridPanelPayload(st));
+    const msg = await channel.send(await gridPanelPayload(st));
     st.panels.grid = { channelId: channel.id, messageId: msg.id, designVersion: 2 };
     await store.save();
   }
@@ -801,7 +801,7 @@ function start(deps) {
     const missing=TEAMS.filter((_,i)=>!roles[i]).map(t=>t.name);
     if (missing.length) throw new Error(`Missing or ambiguous team roles: ${missing.join(', ')}`);
     const emojiIds=await ensureTeamEmojis(guild);
-    const msg=await channel.send(teamPanelPayload(emojiIds));
+    const msg=await channel.send(await teamPanelPayload(emojiIds));
     await deleteStoredPanel(guild, st, 'team');
     st.panels.team={channelId:channel.id,messageId:msg.id,designVersion:2};
     await store.save();
@@ -1140,7 +1140,7 @@ function start(deps) {
   async function closePredictionPoll(poll, message, channel, write) {
     if (!poll.closed) { poll.closed=true; await write(poll); }
     let imageUpdated=true;
-    try { await message.edit({...polls.payload(poll),attachments:[],embeds:[]}); }
+    try { await message.edit({...await polls.payload(poll),attachments:[],embeds:[]}); }
     catch(error) { imageUpdated=false; log('poll close display update failed:',error.message); }
     const announcements=polls.resultPayloads(poll);
     if (!Array.isArray(poll.resultMessageIds)) poll.resultMessageIds=[];
@@ -1173,7 +1173,7 @@ function start(deps) {
         await write(poll);
         // Migrate a legacy live-tally image on its first interaction only.
         if (!poll.hiddenDesignVersion) {
-          try { await interaction.message.edit({...polls.payload(poll),attachments:[],embeds:[]}); poll.hiddenDesignVersion=1; await write(poll); }
+          try { await interaction.message.edit({...await polls.payload(poll),attachments:[],embeds:[]}); poll.hiddenDesignVersion=1; await write(poll); }
           catch(error) { log('legacy poll image update failed:',error.message); }
         }
         return 'Your vote was saved. You can change it until the poll closes.';
@@ -1291,7 +1291,7 @@ function start(deps) {
         const poll=polls.createPoll({guildId:guild.id,channelId:interaction.channel.id,event:found.event,session:found.session,drivers:ALL_DRIVERS});
         await pollStore.locked(guild.id,poll.id,async (_read,write)=>{
           await write(poll);
-          const message=await interaction.channel.send(polls.payload(poll));
+          const message=await interaction.channel.send(await polls.payload(poll));
           poll.messageId=message.id;
           try { await write(poll); }
           catch(error) { try { await message.delete(); } catch(_) {} throw error; }

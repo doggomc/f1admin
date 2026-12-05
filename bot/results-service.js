@@ -141,8 +141,8 @@ function resultsChannel(guild) {
   const matches = [...guild.channels.cache.values()].filter(c=>c.name === 'results' && c.type === 0 && typeof c.send === 'function');
   return matches.length === 1 ? matches[0] : null;
 }
-function resultPayload(result, guildId, key) {
-  return { files:[{attachment:renderResultsImage(result),name:'freef1-session-results.png',description:`${result.event} ${result.session}: ${result.rows.map(r=>`${r.position} ${r.name}, ${r.team}, ${r.time}`).join('; ')}`.slice(0,1024)}], allowedMentions:{parse:[]}, nonce:resultNonce(guildId,key), enforceNonce:true };
+async function resultPayload(result, guildId, key) {
+  return { files:[{attachment:await renderResultsImage(result),name:'freef1-session-results.png',description:`${result.event} ${result.session}: ${result.rows.map(r=>`${r.position} ${r.name}, ${r.team}, ${r.time}`).join('; ')}`.slice(0,1024)}], allowedMentions:{parse:[]}, nonce:resultNonce(guildId,key), enforceNonce:true };
 }
 function createResultsPublisher({ store, client, season, service, log = () => {}, payloadBuilder = resultPayload }) {
   const nextAttempt = new Map(), sessionNext = new Map(), running = new Set();
@@ -154,7 +154,7 @@ function createResultsPublisher({ store, client, season, service, log = () => {}
     try {
       state = (await store.load({ refresh:true })).guilds[guildId];
       if (state?.sent?.[key]) { await claim.release(); return true; }
-      const message = await channel.send(payloadBuilder(result, guildId, key));
+      const message = await channel.send(await payloadBuilder(result, guildId, key));
       state.sent[key] = { messageId: message.id, at: now };
       // Keep the distributed claim if saving fails after a successful send.
       await store.save({ strict:true });

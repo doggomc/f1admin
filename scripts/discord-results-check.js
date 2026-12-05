@@ -24,7 +24,7 @@ async function main() {
   const longer=svgForResults({event:'Test Grand Prix',session:'Race',kind:'race',rows:[{position:'01',name:'Alexander Albon',team:'Aston Martin Aramco',time:'1:30:00.000'}]});
   assert.match(longer, /font-size="21"[^>]*>Aston Martin<\/text>/); assert(!longer.includes('undefined'));
 
-  const payload = resultPayload(raceResult,'guild','result-key');
+  const payload = await resultPayload(raceResult,'guild','result-key');
   assert.equal(payload.files[0].name,'freef1-session-results.png');
   assert(payload.files[0].attachment.length < 100_000);
   assert.equal(PNG.sync.read(payload.files[0].attachment).width,1100);

@@ -2,11 +2,10 @@
 
 /* Render locally: no image-service requests and no video traffic. */
 const path = require('path');
-const { Resvg } = require('@resvg/resvg-js');
-const { PNG } = require('pngjs');
-const { constants } = require('zlib');
+const { renderPngAsync } = require('./image-render');
 const FONT = path.join(__dirname, '..', 'assets', 'fonts', 'DejaVuSans-Bold.ttf');
 const BRAND_FONT = path.join(__dirname, '..', 'assets', 'fonts', 'Archivo-Bold.ttf');
+const FONTS = [FONT, BRAND_FONT];
 const STATES = Object.freeze({
   start: { title: 'STARTING SOON', accent: '#ffb020', subtitle: 'GET READY FOR THE SESSION' },
   live:  { title: 'LIVE NOW', accent: '#41e68b', subtitle: 'YOUR FRONT ROW SEAT AWAITS' },
@@ -114,15 +113,18 @@ function websiteSvg() {
 </g></svg>`;
 }
 
-function renderPng(svg) {
-  const source = new Resvg(svg, { font: { fontFiles: [FONT, BRAND_FONT], loadSystemFonts: false, defaultFontFamily: 'DejaVu Sans' } }).render().asPng();
-  // PNG re-encoding is lossless: only filtering/DEFLATE settings change.
-  return PNG.sync.write(PNG.sync.read(source), { filterType: -1, deflateLevel: 9, deflateStrategy: constants.Z_DEFAULT_STRATEGY });
-}
+/* The rasterise + PNG passes run on the render worker thread, never on the request thread. */
+function renderPng(svg) { return renderPngAsync(svg, { fonts: FONTS }); }
 async function renderAlertImage(event, session, state, peakViewers = null) { return renderPng(alertSvg(event, session, state, peakViewers)); }
 let panelImage;
-async function renderAlertsPanelImage() { return panelImage || (panelImage = renderPng(alertsPanelSvg())); }
+async function renderAlertsPanelImage() {
+  if (!panelImage) panelImage = renderPng(alertsPanelSvg()).catch(error => { panelImage = undefined; throw error; });
+  return panelImage;
+}
 let websiteImage;
-async function renderWebsiteImage() { return websiteImage || (websiteImage = renderPng(websiteSvg())); }
-function renderReplayImage(event, session) { return renderPng(replaySvg(event, session)); }
+async function renderWebsiteImage() {
+  if (!websiteImage) websiteImage = renderPng(websiteSvg()).catch(error => { websiteImage = undefined; throw error; });
+  return websiteImage;
+}
+async function renderReplayImage(event, session) { return renderPng(replaySvg(event, session)); }
 module.exports = { replaySvg, renderReplayImage, alertSvg, renderAlertImage, alertsPanelSvg, renderAlertsPanelImage, websiteSvg, renderWebsiteImage, STATES };

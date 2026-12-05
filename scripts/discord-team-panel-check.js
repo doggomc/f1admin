@@ -4,12 +4,12 @@ const { _test:{TEAMS,teamPanelPayload,TEAM_EMOJIS,ensureTeamEmojis,mapTeamRoles,
 const {gridSvg}=require('../bot/grid-image');
 (async()=>{
  const svg=gridSvg(TEAMS,true); assert(svg.includes('Team roles')); assert(svg.includes('Choose your team')); assert(!svg.includes('Charles Leclerc'));assert(svg.includes('Ferrari'));
- const payload=teamPanelPayload(); const buttons=payload.components.flatMap(r=>r.toJSON().components);assert.equal(buttons.length,11);assert.equal(new Set(buttons.map(b=>b.custom_id)).size,11);assert.deepEqual(payload.allowedMentions,{parse:[]});
+ const payload=await teamPanelPayload(); const buttons=payload.components.flatMap(r=>r.toJSON().components);assert.equal(buttons.length,11);assert.equal(new Set(buttons.map(b=>b.custom_id)).size,11);assert.deepEqual(payload.allowedMentions,{parse:[]});
  const cache=new Map(); cache.find=fn=>[...cache.values()].find(fn);
  cache.set('111111111111111111',{id:'111111111111111111',name:'ferrari',available:true});
  let created=0; const guild={emojis:{cache,fetch:async()=>cache,create:async({name,attachment})=>{assert(attachment.length);const item={id:String(200000000000000000n+BigInt(++created)),name,available:true};cache.set(item.id,item);return item}}};
  const emojiIds=await ensureTeamEmojis(guild);assert.equal(created,10);assert.equal(emojiIds.ferrari,'111111111111111111');
- const decorated=teamPanelPayload(emojiIds).components.flatMap(row=>row.toJSON().components);assert.equal(decorated.length,11);
+ const decorated=(await teamPanelPayload(emojiIds)).components.flatMap(row=>row.toJSON().components);assert.equal(decorated.length,11);
  decorated.forEach((button,i)=>assert.equal(button.emoji.id,emojiIds[TEAM_EMOJIS[i][0]]));
  await ensureTeamEmojis(guild);assert.equal(created,10,'existing server emojis are reused');
  const empty=new Map();empty.find=fn=>[...empty.values()].find(fn);

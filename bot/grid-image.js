@@ -3,9 +3,7 @@
 // Logos are bundled so panel creation does not depend on an external image service.
 const fs = require('fs');
 const path = require('path');
-const { Resvg } = require('@resvg/resvg-js');
-const { PNG } = require('pngjs');
-const { constants } = require('zlib');
+const { renderPngAsync } = require('./image-render');
 const FONT = path.join(__dirname, '..', 'assets', 'fonts', 'DejaVuSans-Bold.ttf');
 const BRAND_FONT = path.join(__dirname, '..', 'assets', 'fonts', 'Archivo-Bold.ttf');
 const LOGOS = {
@@ -39,12 +37,12 @@ function gridSvg(teams, teamOnly = false) {
 }
 
 let cached;
-function renderGridImage(teams, teamOnly = false) {
+async function renderGridImage(teams, teamOnly = false) {
   const signature = JSON.stringify([teams, teamOnly]);
   if (cached?.signature === signature) return cached.image;
-  const svg = gridSvg(teams, teamOnly);
-  const source = new Resvg(svg, { font: { fontFiles: [FONT, BRAND_FONT], loadSystemFonts: false, defaultFontFamily: 'DejaVu Sans' } }).render().asPng();
-  const image = PNG.sync.write(PNG.sync.read(source), { filterType: -1, deflateLevel: 9, deflateStrategy: constants.Z_DEFAULT_STRATEGY });
+  // The promise is cached, so two panels asking at once share one render.
+  const image = renderPngAsync(gridSvg(teams, teamOnly), { fonts: [FONT, BRAND_FONT] })
+    .catch(error => { if (cached?.image === image) cached = undefined; throw error; });
   cached = { signature, image };
   return image;
 }

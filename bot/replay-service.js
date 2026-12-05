@@ -20,11 +20,11 @@ function parseReplays(data, season, now) {
   return items.sort((a,b)=>a.session.ts-b.session.ts);
 }
 const replayImage = renderReplayImage;
-function replayPayload(item, guildId, siteUrl) {
+async function replayPayload(item, guildId, siteUrl) {
   const base = new URL(siteUrl); if (base.protocol !== 'https:' && base.hostname !== 'localhost') throw Error('Invalid site URL');
   const url = new URL('/replay-cockpit', base); url.searchParams.set('e',`fullraces-2026-${item.event.round}`); url.searchParams.set('s',item.session.slug);
   const nonce = createHash('sha256').update(`${guildId}:${item.key}`).digest('hex').slice(0,24);
-  return {content:`**${item.event.name} · ${item.session.name} replay is now available**\n${url.href}`,files:[{attachment:replayImage(item.event,item.session),name:'freef1-replay.png',description:`${item.event.name} ${item.session.name} replay is now available on FreeF1.`}],components:[{type:1,components:[{type:2,style:5,label:'Watch replay',url:url.href}]}],allowedMentions:{parse:[]},nonce,enforceNonce:true};
+  return {content:`**${item.event.name} · ${item.session.name} replay is now available**\n${url.href}`,files:[{attachment:await replayImage(item.event,item.session),name:'freef1-replay.png',description:`${item.event.name} ${item.session.name} replay is now available on FreeF1.`}],components:[{type:1,components:[{type:2,style:5,label:'Watch replay',url:url.href}]}],allowedMentions:{parse:[]},nonce,enforceNonce:true};
 }
 function createReplayService({fetchImpl=fetch,clock=Date.now}={}) {
   let cache=null,expires=0,pending=null;
@@ -64,7 +64,7 @@ function createReplayPublisher({store,client,season,service,siteUrl,log=()=>{},p
         let sent=false;
         try {
           state=(await store.load({refresh:true})).guilds[guildId]; if(state.sent[item.key]) {await claim.release();continue;}
-          const message=await channel.send(payloadBuilder(item,guildId,siteUrl)); sent=true; sentThisPass.add(item.key);
+          const message=await channel.send(await payloadBuilder(item,guildId,siteUrl)); sent=true; sentThisPass.add(item.key);
           state.sent[item.key]={messageId:message.id,at:now}; await store.save({strict:true}); log(`replay posted: ${item.key}`);
         } catch(error) {if(!sent) await claim.release(); throw error;}
       }
@@ -83,7 +83,7 @@ function createReplayPublisher({store,client,season,service,siteUrl,log=()=>{},p
             else {
               let messageId=state.sent[latestRace.key]?.messageId;
               if (!sentThisPass.has(latestRace.key)) {
-                const payload=payloadBuilder(latestRace,guildId,siteUrl);
+                const payload=await payloadBuilder(latestRace,guildId,siteUrl);
                 // Distinct nonce: this is deliberately a new Discord message.
                 payload.nonce=createHash('sha256').update(`${guildId}:${refreshKey}:${latestRace.key}`).digest('hex').slice(0,24);
                 const message=await channel.send(payload); sent=true; messageId=message.id;
