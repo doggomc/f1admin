@@ -11,6 +11,7 @@ const raceWeekend = createRaceWeekend();
  * not collect visitor presence, page history, heartbeats, or analytics.
  */
 const crypto = require('crypto');
+const zlib = require('zlib');
 const compression = require('compression');
 const express = require('express');
 const cookieSession = require('cookie-session');
@@ -1071,13 +1072,95 @@ app.get('/api/stream/embedse', async (_req, res) => {
   } catch { setNoStore(res); return res.status(503).json({error:'EmbedSE unavailable'}); }
 });
 
-app.get('/api/stream/auto', async (_req, res) => {
-  await stateReady;
-  const result = await resolveAutoStreams({ enabled:state.sources.autoStreams === true, weekend:raceWeekend, resolver:autoResolver, isForced:()=>state.streamWindow.active === true });
+/* ── Auto-Streams snapshot ──
+   Hundreds of viewers ask the same question at the same moment, so the public
+   answer is built once and kept ready to send (raw, gzip and brotli). A request
+   never waits on provider discovery: the snapshot is refreshed in the
+   background and a slightly stale one is still answered while it rebuilds. */
+const AUTO_SNAPSHOT_MAX_AGE_MS = 30_000;
+const AUTO_SNAPSHOT_WARMUP_MS = 4 * 60_000;
+const AUTO_SNAPSHOT_RETRY_MS = 60_000;
+let autoSnapshot = null;
+let autoSnapshotPending = null;
+let autoSnapshotFailedAt = 0;
+
+function packJson(text, etag) {
+  const str = String(text);
+  const raw = Buffer.from(str, 'utf8');
+  return {
+    text: str, raw, etag,
+    gzip: zlib.gzipSync(raw, { level: 9 }),
+    br: zlib.brotliCompressSync(raw, {
+      params: {
+        [zlib.constants.BROTLI_PARAM_QUALITY]: 6,
+        [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+        [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length
+      }
+    })
+  };
+}
+
+// Anything Race Control can change invalidates the snapshot at once.
+function autoSnapshotKey() {
+  return [state.sources.updatedAt || 0, state.sources.autoStreams === true, state.streamWindow.updatedAt || 0, state.streamWindow.active === true].join('|');
+}
+
+async function buildAutoSnapshot() {
+  const key = autoSnapshotKey();
+  const result = await resolveAutoStreams({ enabled: state.sources.autoStreams === true, weekend: raceWeekend, resolver: autoResolver, isForced: () => state.streamWindow.active === true });
   result.streams = filterDisabledAutoStreams(focusAutoStreams(result.streams, result.window?.focusSession), state.sources);
-  // Force Live can change at any moment; do not serve a cached window after a toggle.
-  setNoStore(res);
-  return res.json(result);
+  // Timing fields move on every rebuild, so the ETag follows the stream list: a
+  // poll that finds nothing new comes back as an empty 304.
+  const stable = JSON.stringify([result.streams, result.window?.active === true, result.window?.reason || '', result.window?.focusSession?.slug || '']);
+  const etag = `W/"${crypto.createHash('sha1').update(stable).digest('base64url').slice(0, 20)}"`;
+  return { key, at: Date.now(), pack: packJson(JSON.stringify(result), etag) };
+}
+
+function refreshAutoSnapshot() {
+  if (!autoSnapshotPending) {
+    autoSnapshotPending = buildAutoSnapshot()
+      .then((snapshot) => { autoSnapshot = snapshot; autoSnapshotFailedAt = 0; return snapshot; })
+      .catch((error) => { autoSnapshotFailedAt = Date.now(); console.error('[auto] snapshot refresh failed:', error?.message || error); return null; })
+      .finally(() => { autoSnapshotPending = null; });
+  }
+  return autoSnapshotPending;
+}
+
+/* Keep discovery warm from the first request, so no viewer pays for a cold
+   provider sweep and the answer is ready before anyone asks. */
+function startAutoWarmup() {
+  const warm = () => { void refreshAutoSnapshot(); };
+  warm();
+  const timer = setInterval(warm, AUTO_SNAPSHOT_WARMUP_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+}
+stateReady.then(startAutoWarmup, () => {});
+
+app.get('/api/stream/auto', async (req, res) => {
+  await stateReady;
+  const key = autoSnapshotKey();
+  const retryAllowed = Date.now() - autoSnapshotFailedAt > AUTO_SNAPSHOT_RETRY_MS;
+  let snapshot = autoSnapshot && autoSnapshot.key === key ? autoSnapshot : null;
+  if (!snapshot) {
+    // First request, or Race Control changed something: rebuild now. With warm
+    // discovery this is a filter and a stringify; only a cold start waits.
+    if (retryAllowed) {
+      const fresh = await refreshAutoSnapshot();
+      if (fresh && fresh.key !== key) await refreshAutoSnapshot();
+    }
+    snapshot = autoSnapshot && autoSnapshot.key === key ? autoSnapshot : null;
+  } else if (Date.now() - snapshot.at > AUTO_SNAPSHOT_MAX_AGE_MS && retryAllowed) {
+    // Stale by seconds: answer from the last snapshot and rebuild behind the request.
+    void refreshAutoSnapshot();
+  }
+  if (!snapshot) {
+    setNoStore(res);
+    return res.status(503).json({ error: 'Auto-Streams unavailable.', code: 'unavailable' });
+  }
+  // Force Live can change at any moment; never let a browser reuse a window from before a toggle.
+  if (state.streamWindow.active) setNoStore(res);
+  else res.setHeader('Cache-Control', 'public, max-age=30');
+  return sendPacked(req, res, snapshot.pack, 'application/json; charset=utf-8');
 });
 
 app.get('/api/stream/sources', async (_req, res) => {
