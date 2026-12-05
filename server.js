@@ -2206,7 +2206,8 @@ if (process.env.DISCORD_BOT_TOKEN) {
   console.log('[Bot] disabled (DISCORD_BOT_TOKEN is not set)');
 }
 
-const server = app.listen(PORT, '0.0.0.0', () => {
+// A large backlog: thousands of viewers can open their stream within the same few seconds.
+const server = app.listen(PORT, '0.0.0.0', 4096, () => {
   console.log(`[Race Control] listening on port ${PORT}; site=${SITE_URL}`);
   console.log(`[Race Control] config streams: up to ${SITE_CONFIG_STREAM_LIMIT} open (open-file limit ${OPEN_FILE_SOFT_LIMIT || 'unknown'}, memory guard ${Math.round(SITE_CONFIG_STREAM_RSS_LIMIT / 1048576)} MB)`);
   console.log(`[Race Control] storage=${UPSTASH_ENABLED ? 'Upstash configured' : fileStoreReady ? 'local disk only' : 'memory only'}`);
