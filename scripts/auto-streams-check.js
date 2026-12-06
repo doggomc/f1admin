@@ -132,27 +132,27 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const emb=parseEmb({channels:[{channelname:'f1frisky',id:'abc'},{channelname:'f1friesp',id:'def'}, {channelname:'f1fri540p',id:'x'}, {channelname:'football',id:'xyz'}]});assert.equal(emb.length,2);assert.equal(emb[1].tab,'other');
   const currentEmb = parseEmb({channels: ['skyf1_en','f1_appletv','daznf1_hd','skyf1de','skyf1it','skyf1uhd','ssmotorsport_sd','Sky Sport Event 1','skyf1_540p'].map((channelname,i)=>({channelname,id:`id-${i}`}))});
   assert.equal(currentEmb.length,6);
-  assert.deepEqual(currentEmb.map(x=>x.label),['Sky Sports F1 HD','Apple TV','DAZN F1','Sky F1 · DE','Sky F1 · IT','Sky F1 UHD']);
+  assert.deepEqual(currentEmb.map(x=>x.label),['Sky Sports F1','Apple TV','DAZN F1','Sky F1 · DE','Sky F1 · IT','Sky F1 UHD']);
   assert.deepEqual(currentEmb.map(x=>x.tab),['en','en','other','other','other','en']);
   const newEmb = parseEmb({channels: ['skyf1','f1atvp','daznf1','skyf1de','skyf1it','skyf1uhd','SkyMainEvent'].map((channelname,i)=>({channelname,id:`new-${i}`}))});
-  assert.deepEqual(newEmb.map(x=>x.label), ['Sky Sports F1 HD','Apple TV','DAZN F1','Sky F1 · DE','Sky F1 · IT','Sky F1 UHD']);
+  assert.deepEqual(newEmb.map(x=>x.label), ['Sky Sports F1','Apple TV','DAZN F1','Sky F1 · DE','Sky F1 · IT','Sky F1 UHD']);
   assert.deepEqual(newEmb.map(x=>x.tab), ['en','en','other','other','other','en']);
   const uk = parseEmb({channels:[{channelname:'skyf1uk',id:'current-uk'}]});
-  assert.equal(uk.length,1); assert.equal(uk[0].label,'Sky Sports F1 HD'); assert.equal(uk[0].tab,'en'); assert.equal(uk[0].url,'https://realembeds.xyz/embed/current-uk');
+  assert.equal(uk.length,1); assert.equal(uk[0].label,'Sky Sports F1'); assert.equal(uk[0].tab,'en'); assert.equal(uk[0].url,'https://realembeds.xyz/embed/current-uk');
   // Captured current provider naming: keep each ID separate and never invent a broadcaster.
   const liveNames = ['SkyF1','skyf1de','daznf1','f1uhd','f1atv','f1506'];
   const currentLive = parseEmb({channels:liveNames.map((channelname,i)=>({channelname,id:`live-${i}`}))});
-  assert.deepEqual(currentLive.map(e=>e.label), ['Sky Sports F1 HD','Sky F1 · DE','DAZN F1','F1 UHD','Apple TV','Fox Sports 506']);
+  assert.deepEqual(currentLive.map(e=>e.label), ['Sky Sports F1','Sky F1 · DE','DAZN F1','F1 UHD','Apple TV','Fox Sports 506']);
   assert.deepEqual(currentLive.map(e=>e.url), liveNames.map((_,i)=>`https://realembeds.xyz/embed/live-${i}`));
   const renamed = parseEmb({channels:['506F1','UHDF1','ATVF1','F1DE','SkyF1SD'].map((channelname,i)=>({channelname,id:`renamed-${i}`}))});
-  // Sky's SD feed is its own chip and leads the group when no HD feed is listed.
-  assert.deepEqual(renamed.map(x=>x.label), ['Sky Sports F1 SD','Fox Sports 506','F1 UHD','Apple TV','Sky F1 · DE']);
+  // With no HD channel listed, the SD one is the Sky chip and leads the group.
+  assert.deepEqual(renamed.map(x=>x.label), ['Sky Sports F1','Fox Sports 506','F1 UHD','Apple TV','Sky F1 · DE']);
   assert.deepEqual(renamed.map(x=>x.tab), ['en','en','en','en','other']);
   assert.deepEqual(renamed.map(x=>x.url), ['https://realembeds.xyz/embed/renamed-4','https://realembeds.xyz/embed/renamed-0','https://realembeds.xyz/embed/renamed-1','https://realembeds.xyz/embed/renamed-2','https://realembeds.xyz/embed/renamed-3']);
   assert.equal(renamed[0].quality, 'SD');
   const freshNames=['SkyF1','506F1','ATVF1','DZNf1','UHDF1','DEUF1','ESPF1','ITAF1'];
   const freshEmb=parseEmb({channels:freshNames.map((channelname,i)=>({channelname,id:`current-${i}`}))});
-  assert.deepEqual(freshEmb.map(x=>x.label),['Sky Sports F1 HD','Fox Sports 506','Apple TV','DAZN F1','F1 UHD','F1 · German','F1 · Spanish','F1 · Italian']);
+  assert.deepEqual(freshEmb.map(x=>x.label),['Sky Sports F1','Fox Sports 506','Apple TV','DAZN F1','F1 UHD','F1 · German','F1 · Spanish','F1 · Italian']);
   assert.deepEqual(freshEmb.map(x=>x.tab),['en','en','en','other','en','other','other','other']);
   assert.deepEqual(freshEmb.map(x=>x.url),freshNames.map((_,i)=>`https://realembeds.xyz/embed/current-${i}`));
   // Provider's current December catalogue: distinguish the Fox 506 and 4K feeds.
@@ -161,20 +161,22 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.deepEqual(decemberEmb.map(x=>x.label),['F1 · Sky NZ','F1 · Fox Sports 506','F1 · Fox Sports 4K','F1 · German','F1 · Italian','Apple TV','F1 · Spanish']);
   assert.deepEqual(decemberEmb.map(x=>x.tab),['en','en','en','other','other','en','other']);
   assert.deepEqual(decemberEmb.map(x=>x.url),decemberNames.map((_,i)=>`https://realembeds.xyz/embed/december-${i}`));
-  // The live catalogue adds Sky's HD and SD channels: HD first, SD second, then the rest as listed.
+  // The live catalogue lists Sky's HD and SD as two channels: one chip, HD first, with the SD
+  // channel as its second quality, then the rest as the provider lists them.
   const skyNames=['F1SkyNZ','F1-FOX506','F1-FOX4K','F1-DEU','F1-ITA','F1-ATVP','F1-ESP','F1-SkyGBSD','F1SkyF1HD'];
   const skyEmb=parseEmb({channels:skyNames.map((channelname,i)=>({channelname,id:`sky-${i}`}))});
-  assert.deepEqual(skyEmb.map(x=>x.label),['Sky Sports F1 HD','Sky Sports F1 SD','F1 · Sky NZ','F1 · Fox Sports 506','F1 · Fox Sports 4K','F1 · German','F1 · Italian','Apple TV','F1 · Spanish']);
-  assert.deepEqual(skyEmb.map(x=>x.tab),['en','en','en','en','en','other','other','en','other']);
-  assert.deepEqual(skyEmb.map(x=>x.url),['sky-8','sky-7','sky-0','sky-1','sky-2','sky-3','sky-4','sky-5','sky-6'].map(id=>`https://realembeds.xyz/embed/${id}`));
-  assert.equal(skyEmb[1].quality,'SD'); assert.equal(skyEmb[0].quality,undefined); assert.equal(skyEmb[0].sdUrl,undefined);
+  assert.equal(skyEmb.length,8);
+  assert.deepEqual(skyEmb.map(x=>x.label),['Sky Sports F1','F1 · Sky NZ','F1 · Fox Sports 506','F1 · Fox Sports 4K','F1 · German','F1 · Italian','Apple TV','F1 · Spanish']);
+  assert.deepEqual(skyEmb.map(x=>x.tab),['en','en','en','en','other','other','en','other']);
+  assert.deepEqual(skyEmb.map(x=>x.url),['sky-8','sky-0','sky-1','sky-2','sky-3','sky-4','sky-5','sky-6'].map(id=>`https://realembeds.xyz/embed/${id}`));
+  assert.equal(skyEmb[0].sdUrl,'https://realembeds.xyz/embed/sky-7'); assert.equal(skyEmb[0].quality,undefined);
   assert.equal(filterDisabledAutoStreams([{id:'legacy',label:'Test',provider:'matchora',url:'https://matchora.st/embed/channel/1',tab:'en'}],{}).length,0);
   assert.equal(filterDisabledAutoStreams([{id:'old',label:'Test',provider:'zlive',url:'https://zlive.st/embed/test',tab:'en'}],{}).length,0);
   const matchoraAll=parseMatchoraF1({events:[{sport:'Formula 1',league:'F1',home:'Grand Prix',live:true,kickoff:now-100,channels:[{id:'100',name:'Sky Sports F1',playing:true,lang:'en'},{id:'101',name:'CANAL+ Sport',country:'🇫🇷',playing:true},{id:'102',name:'Offline',playing:false},{id:'103',name:'SD | Alternative',playing:true}]},{sport:'Football',home:'Example',live:true,kickoff:now-100,channels:[{id:'104',name:'Other',playing:true}]}]},now);
   assert.deepEqual(matchoraAll.map(x=>x.label),['Sky Sports F1','CANAL+ Sport · France']);
   assert.deepEqual(matchoraAll.map(x=>x.url),['https://matchora.st/embed/channel/100','https://matchora.st/embed/channel/101']);
   const sdOnly = parseEmb({channels:[{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(sdOnly.length,1); assert.equal(sdOnly[0].quality,'SD');
-  const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.deepEqual(pairEmb.map(x=>x.label),['Sky Sports F1 HD','Sky Sports F1 SD']); assert.deepEqual(pairEmb.map(x=>x.url),['https://realembeds.xyz/embed/hd','https://realembeds.xyz/embed/sd']);
+  const pairEmb = parseEmb({channels:[{channelname:'SkyF1',id:'hd'},{channelname:'SkyF1SD',id:'sd'}]}); assert.equal(pairEmb.length,1); assert.equal(pairEmb[0].label,'Sky Sports F1'); assert.equal(pairEmb[0].url,'https://realembeds.xyz/embed/hd'); assert.equal(pairEmb[0].sdUrl,'https://realembeds.xyz/embed/sd');
   const skyEvents = parseEmb({channels:[{channelname:'skyeventit',id:'event-a'},{channelname:'skyeventit2',id:'event-b'}]});
   assert.deepEqual(skyEvents.map(x=>x.label), ['Sky Event IT','Sky Event IT 2']);
   assert.deepEqual(skyEvents.map(x=>x.tab), ['other','other']);

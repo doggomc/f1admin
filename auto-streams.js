@@ -406,14 +406,15 @@ function parseEmb(data) {
   const validId = c => /^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || ''));
   const embed = c => `https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`;
   /* Sky's HD and SD feeds are two channels now (F1SkyF1HD and F1-SkyGBSD; earlier skyf1 and
-     skyf1sd). Each gets its own entry, HD first and SD second, ahead of every other channel in
-     the provider's order — the player draws EMB's entries in the order they are returned. */
+     skyf1sd). They are one chip: HD leads the EMB group and carries the SD channel as its second
+     quality, which the player draws as an HD / SD switch. With no HD channel listed, the SD one
+     is the Sky chip on its own. */
   const isSkyHd = flat => /^(?:skyf1|skyf1en|skyf1uk|f1skyf1hd)$/.test(flat);
   const isSkySd = flat => /^(?:skyf1sd|f1skygbsd)$/.test(flat);
   const skyHd = channels.find(c => isSkyHd(flatOf(c)) && validId(c));
   const skySd = channels.find(c => isSkySd(flatOf(c)) && validId(c));
-  if (skyHd) { const entry=makeEntry('embdlol','Sky Sports F1 HD',embed(skyHd),'en','EMB'); if (entry) result.push(entry); }
-  if (skySd) { const entry=makeEntry('embdlol','Sky Sports F1 SD',embed(skySd),'en','EMB',{quality:'SD'}); if (entry) result.push(entry); }
+  if (skyHd) { const entry=makeEntry('embdlol','Sky Sports F1',embed(skyHd),'en','EMB',skySd?{sdUrl:embed(skySd)}:{}); if (entry) result.push(entry); }
+  else if (skySd) { const entry=makeEntry('embdlol','Sky Sports F1',embed(skySd),'en','SD',{quality:'SD'}); if (entry) result.push(entry); }
   for (const c of channels) {
     const name=String(c?.channelname || c?.name || '').trim();
     const flat=flatOf(c);
