@@ -402,19 +402,26 @@ function parseEmb(data) {
     f1mixedonboard: ['Mixed Onboard', 'en'], f1timingchannel: ['Data Channel', 'en'], f1stroll: ['Lance Stroll', 'en'],
   };
   const channels = Array.isArray(data?.channels) ? data.channels : [];
-  const skyHd = channels.find(c => /^(?:skyf1|skyf1en|skyf1uk)$/i.test(String(c?.channelname || c?.name || '').trim()) && /^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || '')));
-  const skySd = channels.find(c => /^skyf1sd$/i.test(String(c?.channelname || c?.name || '').trim()) && /^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || '')));
+  const flatOf = c => String(c?.channelname || c?.name || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const validId = c => /^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || ''));
+  const embed = c => `https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`;
+  /* Sky's HD and SD feeds are two channels now (F1SkyF1HD and F1-SkyGBSD; earlier skyf1 and
+     skyf1sd). Each gets its own entry, HD first and SD second, ahead of every other channel in
+     the provider's order — the player draws EMB's entries in the order they are returned. */
+  const isSkyHd = flat => /^(?:skyf1|skyf1en|skyf1uk|f1skyf1hd)$/.test(flat);
+  const isSkySd = flat => /^(?:skyf1sd|f1skygbsd)$/.test(flat);
+  const skyHd = channels.find(c => isSkyHd(flatOf(c)) && validId(c));
+  const skySd = channels.find(c => isSkySd(flatOf(c)) && validId(c));
+  if (skyHd) { const entry=makeEntry('embdlol','Sky Sports F1 HD',embed(skyHd),'en','EMB'); if (entry) result.push(entry); }
+  if (skySd) { const entry=makeEntry('embdlol','Sky Sports F1 SD',embed(skySd),'en','EMB',{quality:'SD'}); if (entry) result.push(entry); }
   for (const c of channels) {
     const name=String(c?.channelname || c?.name || '').trim();
-    const flat=name.toLowerCase().replace(/[\s_-]+/g, '');
-    if (flat === 'skyf1sd') {
-      if (!skyHd) { const entry=makeEntry('embdlol','Sky Sports F1',`https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`,'en','SD',{quality:'SD'}); if (entry) result.push(entry); }
-      continue;
-    }
+    const flat=flatOf(c);
+    if (isSkyHd(flat) || isSkySd(flat)) continue;
     const alias=aliases[flat];
-    if ((!alias && !/^f1(?:[\s_-]|[a-z0-9])/i.test(name)) || isLowQuality(name) || /(?:360|480|540)p|\b(?:replay|recording)\b/i.test(name) || !/^[a-zA-Z0-9_-]{1,100}$/.test(String(c?.id || ''))) continue;
+    if ((!alias && !/^f1(?:[\s_-]|[a-z0-9])/i.test(name)) || isLowQuality(name) || /(?:360|480|540)p|\b(?:replay|recording)\b/i.test(name) || !validId(c)) continue;
     const other = /spanish|italian|german|(?:esp|ita|deu|skyit|skyde)$/i.test(name);
-    const entry=makeEntry('embdlol', alias?.[0] || name, `https://realembeds.xyz/embed/${encodeURIComponent(c.id)}`, alias?.[1] || (other ? 'other' : 'en'), 'EMB', c === skyHd && skySd ? {sdUrl:`https://realembeds.xyz/embed/${encodeURIComponent(skySd.id)}`} : {});
+    const entry=makeEntry('embdlol', alias?.[0] || name, embed(c), alias?.[1] || (other ? 'other' : 'en'), 'EMB');
     if(entry)result.push(entry);
   }
   return result;

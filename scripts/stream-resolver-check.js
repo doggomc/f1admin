@@ -56,9 +56,20 @@ function resolverFor(channels) {
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit').resolvedUrl, 'https://realembeds.xyz/embed/event-a');
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').resolvedUrl, 'https://realembeds.xyz/embed/event-b');
   assert.equal(currentSources.find(x => x.id === 'emb-skyeventit2').tab, 'other');
-  assert.equal(currentSources.find(x => x.id === 'emb-fullhd1').label, 'Sky Sports F1 (EMB)');
+  assert.equal(currentSources.find(x => x.id === 'emb-fullhd1').label, 'Sky Sports F1 HD (EMB)');
   assert.equal(currentSources.find(x => x.id === 'emb-fullhd3').label, 'Apple TV (EMB)');
-  assert.equal(currentSources.find(x => x.id === 'emb-stripped-fullhd1').label, 'Sky Sports F1 (EMB Stripped)');
+  assert.equal(currentSources.find(x => x.id === 'emb-stripped-fullhd1').label, 'Sky Sports F1 HD (EMB Stripped)');
+  // Sky HD first, SD second, then the rest: the order the player's row uses.
+  assert.deepEqual(STREAM_SOURCES.filter(x => x.id.startsWith('emb-') && !x.id.includes('stripped') && !x.id.endsWith('uhd')).slice(0, 5).map(x => x.id), ['emb-fullhd1', 'emb-skysd', 'emb-skynz', 'emb-fox506', 'emb-fullhd3']);
+  const skyPair = resolverFor([{ id: 'hd-id', channelname: 'F1SkyF1HD' }, { id: 'sd-id', channelname: 'F1-SkyGBSD' }, { id: 'nz-id', channelname: 'F1SkyNZ' }, { id: 'fox-id', channelname: 'F1-FOX506' }]);
+  const skyMap = (await skyPair.resolver.embdlolPublicChannels()).channels;
+  assert.equal(skyMap.sky, 'hd-id'); assert.equal(skyMap.fullhd1, 'hd-id'); assert.equal(skyMap.skysd, 'sd-id');
+  assert.equal(skyMap.skynz, 'nz-id'); assert.equal(skyMap.fox506, 'fox-id');
+  const skySources = await skyPair.resolver.listSources();
+  assert.equal(skySources.find(x => x.id === 'emb-fullhd1').resolvedUrl, 'https://realembeds.xyz/embed/hd-id');
+  assert.equal(skySources.find(x => x.id === 'emb-skysd').resolvedUrl, 'https://realembeds.xyz/embed/sd-id');
+  assert.equal(skySources.find(x => x.id === 'emb-skynz').resolvedUrl, 'https://realembeds.xyz/embed/nz-id');
+  assert.equal(skySources.find(x => x.id === 'emb-fox506').resolvedUrl, 'https://realembeds.xyz/embed/fox-id');
   const legacy = resolverFor([{id:'legacy',channelname:'f1fullhd1'}]);
   assert.equal((await legacy.resolver.listSources()).find(x => x.id === 'emb-fullhd1').label, 'Full HD 1 (EMB)');
   assert.equal(await current.resolver.resolveUhdUrl(), 'https://realembeds.xyz/embed/uhd-id');

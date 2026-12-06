@@ -79,7 +79,7 @@ function feedKey(name) {
   const flat = raw.replace(/^formula[\s_-]*1\b/, 'f1').replace(/[\s_-]+/g, '');
   // EMB also publishes fixed channel names instead of weekend-prefixed names.
   // Match only explicit F1 aliases; generic Sky Sports channels are not necessarily F1.
-  const current = { skyeventit: 'skyeventit', skyeventit2: 'skyeventit2', atvf1: 'apple', uhdf1: 'uhd', f1de: 'skyde', dznf1: 'dazn', deuf1: 'german', espf1: 'spanish', itaf1: 'italian', skyf1: 'sky', skyf1en: 'sky', skyf1uk: 'sky', f1atvp: 'apple', f1appletv: 'apple', daznf1: 'dazn', daznf1hd: 'dazn', skyf1de: 'skyde', skyf1it: 'skyit', skyf1uhd: 'uhd' };
+  const current = { skyeventit: 'skyeventit', skyeventit2: 'skyeventit2', atvf1: 'apple', uhdf1: 'uhd', f1de: 'skyde', dznf1: 'dazn', deuf1: 'german', espf1: 'spanish', itaf1: 'italian', skyf1: 'sky', skyf1en: 'sky', skyf1uk: 'sky', f1skyf1hd: 'sky', skyf1sd: 'skysd', f1skygbsd: 'skysd', f1skynz: 'skynz', f1fox506: 'fox506', f1atvp: 'apple', f1appletv: 'apple', daznf1: 'dazn', daznf1hd: 'dazn', skyf1de: 'skyde', skyf1it: 'skyit', skyf1uhd: 'uhd' };
   if (current[flat]) return current[flat];
 
   if (!/^[a-z0-9]+$/.test(flat)) return '';
@@ -151,10 +151,11 @@ const EMB_LANG = { dazn: 'es', spanish: 'es', skyit: 'it', skyeventit: 'it', sky
 const embPool = (feed, channels) => (channels instanceof Map ? [...channels] : [])
   .filter(([name]) => EMB_LANG[name] === EMB_LANG[feed]).map(([, id]) => id);
 
-/* label + feed key for each embdlol chip, in the same order as the player's row. 'sky' and 'apple'
-   are gone: embdlol publishes ONE English F1 channel (today f1mexicofullhd1/3) and those two chips
-   could never resolve to anything the fullhd chips do not, so they were empty for their whole life. */
-const EMB_FEEDS = [['fullhd1', 'Full HD 1'], ['fullhd3', 'Full HD 3'], ['dazn', 'DAZN ES'],
+/* label + feed key for each embdlol chip, in the same order as the player's row: Sky's HD feed
+   first, its SD feed second, then the rest. The ids must stay identical to the site's chips
+   (emb-<feed> / emb-stripped-<feed>). fullhd1 is Sky's HD slot and fullhd3 its Apple TV slot;
+   skysd, skynz and fox506 are the fixed channels EMB added (F1-SkyGBSD, F1SkyNZ, F1-FOX506). */
+const EMB_FEEDS = [['fullhd1', 'Full HD 1'], ['skysd', 'Sky Sports F1 SD'], ['skynz', 'F1 · Sky NZ'], ['fox506', 'F1 · Fox Sports 506'], ['fullhd3', 'Full HD 3'], ['dazn', 'DAZN ES'],
   ['skyit', 'Sky Italia'], ['skyeventit', 'Sky Event IT'], ['skyeventit2', 'Sky Event IT 2'], ['skyde', 'Sky DE'], ['world', 'F1 World'], ['german', 'German'],
   ['spanish', 'Spanish'], ['italian', 'Italian']];
 
@@ -1039,7 +1040,7 @@ function createStreamResolver({ log = console, fetchImpl = fetch, ppvResolveImpl
       if ((source.provider === 'embdlol' || source.provider === 'embdlol-stripped') && knownChannels) {
         const alias = source.channel === 'fullhd1' ? 'sky' : source.channel === 'fullhd3' ? 'apple' : '';
         if (alias && channels.has(alias) && channels.get(alias) === channels.get(source.channel)) {
-          label = `${alias === 'sky' ? 'Sky Sports F1' : 'Apple TV'} (EMB${source.stripped ? ' Stripped' : ''})`;
+          label = `${alias === 'sky' ? 'Sky Sports F1 HD' : 'Apple TV'} (EMB${source.stripped ? ' Stripped' : ''})`;
         }
       }
       return {
