@@ -67,7 +67,7 @@ let sharedInitialized = false;
 let committedSharedSnapshot = null;
 let adminWriteTail = Promise.resolve();
 const PRODUCTION = process.env.NODE_ENV === 'production' || process.env.REQUIRE_PRODUCTION_SECRETS === '1';
-const SITE_URL = String(process.env.SITE_URL || 'https://freef1-live.vercel.app').replace(/\/+$/, '');
+const SITE_URL = String(process.env.SITE_URL || 'https://freef1.online').replace(/\/+$/, '');
 const ADMIN_USER = String(process.env.ADMIN_USER || (PRODUCTION ? '' : 'admin')).trim();
 const ADMIN_PASS = String(process.env.ADMIN_PASS || (PRODUCTION ? '' : 'admin'));
 const ADMIN_SECRET = String(process.env.ADMIN_SECRET || (PRODUCTION ? '' : 'local-development-only-change-before-deploy'));
@@ -128,16 +128,18 @@ async function sharedStoreRequest(command) {
   return payload;
 }
 const DEFAULT_ALLOWED_ORIGINS = PRODUCTION
-  ? 'https://freef1.netlify.app,https://freef1-live.vercel.app'
-  : 'https://freef1.netlify.app,https://freef1-live.vercel.app,http://localhost:4173,http://127.0.0.1:4173';
+  ? 'https://freef1.online,https://www.freef1.online,https://freef1.netlify.app,https://freef1-live.vercel.app'
+  : 'https://freef1.online,https://www.freef1.online,https://freef1.netlify.app,https://freef1-live.vercel.app,http://localhost:4173,http://127.0.0.1:4173';
 const ALLOWED_ORIGINS = new Set(parseOrigins(process.env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGINS));
 // Vercel assigns a fresh hostname to each deployment. The team suffix is
 // required; frame-ancestors is generated per request from the approved referrer.
 const RELAY_LIVE_ORIGIN = 'https://freef1-live.vercel.app';
+// The site's own domain replaced the Vercel address (which now redirects to it).
+const RELAY_MAIN_ORIGINS = new Set([RELAY_LIVE_ORIGIN, 'https://freef1.online', 'https://www.freef1.online']);
 const RELAY_EXTRA_ORIGINS = new Set(parseOrigins(process.env.RELAY_ALLOWED_ORIGINS || ''));
 const RELAY_PREVIEW = /^https:\/\/freef1-[a-z0-9-]+-f4-ac7f\.vercel\.app$/;
 function isRelayOrigin(origin) {
-  return origin === RELAY_LIVE_ORIGIN || RELAY_PREVIEW.test(origin) || RELAY_EXTRA_ORIGINS.has(origin)
+  return RELAY_MAIN_ORIGINS.has(origin) || RELAY_PREVIEW.test(origin) || RELAY_EXTRA_ORIGINS.has(origin)
     || (!PRODUCTION && /^(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?|https:\/\/[a-z0-9-]+\.e2b\.app)$/i.test(origin));
 }
 
@@ -1313,10 +1315,10 @@ app.get('/api/stream/weelo', async (req, res) => {
 /* Stripped (ad-free) weellz.live embed document + 16-byte AES-128 key relay.
    Video manifests and segments stream directly from weelo.live to the viewer's browser;
    only the cached player HTML shell and 16-byte decryption keys touch this process. */
-const WEELLZ_EMBED_FRAME_ANCESTORS = "https://freef1-live.vercel.app";
+const WEELLZ_EMBED_FRAME_ANCESTORS = "https://freef1.online https://www.freef1.online https://freef1-live.vercel.app";
 function relayEmbedPolicy(req, res, policy) {
   const refererOrigin = normalizeOrigin(req.headers.referer || '');
-  const preview = refererOrigin && isRelayOrigin(refererOrigin) && refererOrigin !== RELAY_LIVE_ORIGIN
+  const preview = refererOrigin && isRelayOrigin(refererOrigin) && !RELAY_MAIN_ORIGINS.has(refererOrigin)
     ? ` ${refererOrigin}` : '';
   res.setHeader('Content-Security-Policy', policy.replace(
     `frame-ancestors ${WEELLZ_EMBED_FRAME_ANCESTORS}`,

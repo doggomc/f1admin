@@ -23,8 +23,8 @@ const base = `http://127.0.0.1:${port}`;
     const url = base + '/api/stream/embdlol-embed?id=test';
     const live = 'https://freef1-live.vercel.app';
     const previews = ['https://freef1-mpwk36a5o-f4-ac7f.vercel.app', 'https://freef1-git-design-modern-cockpit-motion-f4-ac7f.vercel.app'];
-    const rejected = ['https://freef1.netlify.app', 'https://freef1.vercel.app', 'https://freef1-impersonator.vercel.app', 'https://freef1-mpwk36a5o-other.vercel.app', 'https://evil.example', 'https://sub.backup.example'];
-    for (const site of [live, ...previews, 'https://backup.example']) {
+    const rejected = ['https://freef1.netlify.app', 'https://freef1-online.vercel.app', 'https://freef1.vercel.app', 'https://freef1-impersonator.vercel.app', 'https://freef1-mpwk36a5o-other.vercel.app', 'https://evil.example', 'https://sub.backup.example'];
+    for (const site of [live, 'https://freef1.online', 'https://www.freef1.online', ...previews, 'https://backup.example']) {
       const r = await fetch(url, { headers: { Origin: site, Referer: site + '/' } });
       assert.equal(r.status, 200); assert.equal(r.headers.get('access-control-allow-origin'), site);
       const ancestors = r.headers.get('content-security-policy').split(';').map(x => x.trim()).find(x => x.startsWith('frame-ancestors '));

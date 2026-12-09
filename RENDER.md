@@ -53,7 +53,7 @@ changed, update that constant and the CSP in `netlifyf1/_headers` together.
 | `ADMIN_USER` | Race Control login username. |
 | `ADMIN_PASS` | Strong password; default minimum is 12 characters (16 recommended). |
 | `ADMIN_SECRET` | At least 32 random characters for signing the admin session cookie; use 64 hex characters. |
-| `ALLOWED_ORIGIN` | Public site origin, normally `https://freef1.netlify.app`. Netlify deploy-preview origins for this site are also allowed. |
+| `ALLOWED_ORIGIN` | Public site origin, normally `https://freef1.online` (the code default already lists it, with `www`, Netlify and the Vercel address). Netlify deploy-preview origins for this site are also allowed. |
 | `TRUST_PROXY_HOPS` | `1` on Render. Increase only if you deliberately add another trusted proxy. |
 
 Generate a strong session secret:
