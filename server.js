@@ -237,8 +237,10 @@ function normalizeOrigin(value) {
   }
 }
 
+// The site's own domain is always accepted, whatever ALLOWED_ORIGIN is set to.
+const MAIN_SITE_ORIGINS = new Set(['https://freef1.online', 'https://www.freef1.online']);
 function isPublicSiteOrigin(origin) {
-  if (ALLOWED_ORIGINS.has(origin)) return true;
+  if (ALLOWED_ORIGINS.has(origin) || MAIN_SITE_ORIGINS.has(origin)) return true;
   // Production + mirror Netlify/Vercel projects and their deploy previews.
   if (/^https:\/\/(?:[a-z0-9-]+--)?freef[1-9]\.netlify\.app$/i.test(origin)) return true;
   if (/^https:\/\/(?:free-?f[1-9]|vercel-?f[1-9]|netlify-?f[1-9])(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin)) return true;

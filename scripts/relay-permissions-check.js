@@ -43,6 +43,15 @@ const base = `http://127.0.0.1:${port}`;
     }
     const sandbox = await fetch(url, { headers: { Origin: 'null' } });
     assert.equal(sandbox.status, 200); assert.equal(sandbox.headers.get('access-control-allow-origin'), '*');
+    // The site's own domain passes the ordinary API routes whatever ALLOWED_ORIGIN holds.
+    for (const site of ['https://freef1.online', 'https://www.freef1.online']) {
+      const r = await fetch(base + '/api/site/config', { headers: { Origin: site } });
+      assert.equal(r.status, 200, site);
+      assert.equal(r.headers.get('access-control-allow-origin'), site);
+    }
+    for (const site of ['https://freef1.online.evil.example', 'http://freef1.online', 'https://www.freef1.online.evil.example']) {
+      assert.equal((await fetch(base + '/api/site/config', { headers: { Origin: site } })).status, 403, site);
+    }
     console.log('Relay permissions: production, preview patterns, rejection, isolated policies and sandbox compatibility verified.');
   } finally { server.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
