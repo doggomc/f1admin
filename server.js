@@ -208,7 +208,7 @@ const state = {
   maintenance: { ...DEFAULT_MAINTENANCE },
   pages: { disabled: [], updatedAt: null },
   sources: { autoStreams:true, autoDisabled:[], disabled: [], removed: [], overrides: {}, custom: [], order: [], updatedAt: null },
-  streamOverride: { active: false, input: null, url: null, type: null, startedAt: null, updatedAt: null },
+  streamOverride: { active: false, input: null, url: null, type: null, label: null, startedAt: null, updatedAt: null },
   streamWindow: { active: false, reason: '', startedAt: null, updatedAt: null },
   experimental: { enabled: true },
   failover: { active: false, updatedAt: null }
@@ -373,6 +373,7 @@ function normalizeOverride(raw = {}) {
     input,
     url,
     type,
+    label: safeText(raw.label, 80) || null,
     startedAt: active ? (Number(raw.startedAt) || Date.now()) : null,
     updatedAt: Number(raw.updatedAt) || Date.now()
   };
@@ -793,6 +794,7 @@ function publicOverride() {
     active: Boolean(state.streamOverride.active && state.streamOverride.url),
     url: state.streamOverride.active ? state.streamOverride.url : null,
     type: state.streamOverride.active ? state.streamOverride.type : null,
+    label: state.streamOverride.active ? state.streamOverride.label || null : null,
     startedAt: state.streamOverride.startedAt,
     updatedAt: state.streamOverride.updatedAt
   };
@@ -2153,6 +2155,7 @@ app.post('/admin/api/stream/override', async (req, res) => {
   state.streamOverride = {
     ...parsed,
     active: true,
+    label: safeText(req.body?.label, 80) || null,
     startedAt: state.streamOverride.active ? state.streamOverride.startedAt : Date.now(),
     updatedAt: Date.now()
   };
@@ -2169,7 +2172,7 @@ app.post('/admin/api/stream/stop', async (_req, res) => {
 });
 app.post('/admin/api/stream/normal', async (_req, res) => {
   await stateReady;
-  state.streamOverride = { active: false, input: null, url: null, type: null, startedAt: null, updatedAt: Date.now() };
+  state.streamOverride = { active: false, input: null, url: null, type: null, label: null, startedAt: null, updatedAt: Date.now() };
   const persisted = await persistState();
   if (persisted.error) return res.status(503).json({ error: persisted.error });
   res.json({ success: true, override: state.streamOverride, ...persisted });

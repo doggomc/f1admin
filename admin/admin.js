@@ -335,8 +335,10 @@ function renderOverride() {
   const active = Boolean(override.active && override.url);
   $('overrideStatus').className = `state-banner${active ? ' is-live-override' : ''}`;
   setPill($('overrideBadge'), active ? 'Override live' : 'Inactive', active ? 'is-alert' : '');
-  $('overrideStateLabel').textContent = active ? `Override active (${override.type || 'stream'})` : 'Normal feed list';
+  $('overrideStateLabel').textContent = active ? `${override.label || 'Custom stream'} · Override active` : 'Normal feed list';
   $('overrideStateUrl').textContent = active ? override.url : 'Viewers choose from the enabled Cockpit sources.';
+  $('overrideInput').value = active ? override.url : '';
+  $('overrideLabel').value = active ? override.label || '' : '';
   $('stopOverride').disabled = !active;
 }
 
@@ -945,6 +947,7 @@ $('overrideForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   setStatusLine('overrideMessage', '');
   const url = $('overrideInput').value.trim();
+  const label = $('overrideLabel').value.trim();
   if (!url) {
     setStatusLine('overrideMessage', 'Enter an HTTPS stream URL or iframe snippet first.', 'error');
     return;
@@ -952,10 +955,9 @@ $('overrideForm').addEventListener('submit', async (event) => {
   try {
     const result = await api('/stream/override', {
       method: 'POST',
-      body: JSON.stringify({ url })
+      body: JSON.stringify({ url, label })
     });
     config.streamOverride = result.override;
-    $('overrideInput').value = '';
     renderOverride();
     updateKpiStrip();
     acceptWrite(result, 'Stream override started.', 'overrideMessage');

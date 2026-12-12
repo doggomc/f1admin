@@ -598,11 +598,12 @@ function nextConfigEvent(reader) {
     });
     check('stream overrides require HTTPS', badOverride.response.status === 400);
     const override = await request('/admin/api/stream/override', {
-      method: 'POST', headers: authHeaders, body: JSON.stringify({ url: 'https://youtu.be/dQw4w9WgXcQ' })
+      method: 'POST', headers: authHeaders, body: JSON.stringify({ url: 'https://youtu.be/dQw4w9WgXcQ', label: 'FIA Awards 2026' })
     });
     check('YouTube override is normalized for embed playback', override.response.status === 200 && override.body.override?.url?.includes('youtube-nocookie.com/embed/'));
+    check('override keeps its custom display name', override.body.override?.label === 'FIA Awards 2026');
     const publicOverride = await request('/api/site/config');
-    check('active override is published via the public snapshot', publicOverride.body.streamOverride?.active === true);
+    check('active override is published via the public snapshot', publicOverride.body.streamOverride?.active === true && publicOverride.body.streamOverride?.label === 'FIA Awards 2026');
     await request('/admin/api/stream/stop', { method: 'POST', headers: authHeaders, body: '{}' });
 
     const retiredPaths = [
