@@ -20,18 +20,32 @@ function parseReplays(data, season, now) {
   return items.sort((a,b)=>a.session.ts-b.session.ts);
 }
 const replayImage = renderReplayImage;
-async function replayPayload(item, guildId, siteUrl) {
+function replayText(item, guildId, siteUrl) {
   const base = new URL(siteUrl); if (base.protocol !== 'https:' && base.hostname !== 'localhost') throw Error('Invalid site URL');
   const url = new URL('/replay-cockpit', base); url.searchParams.set('e',`fullraces-2026-${item.event.round}`); url.searchParams.set('s',item.session.slug);
   const nonce = createHash('sha256').update(`${guildId}:${item.key}`).digest('hex').slice(0,24);
-  return {content:`**${item.event.name} · ${item.session.name} replay is now available**\n${url.href}`,files:[{attachment:await replayImage(item.event,item.session),name:'freef1-replay.png',description:`${item.event.name} ${item.session.name} replay is now available on FreeF1.`}],components:[{type:1,components:[{type:2,style:5,label:'Watch replay',url:url.href}]}],allowedMentions:{parse:[]},nonce,enforceNonce:true};
+  return {content:`**${item.event.name} · ${item.session.name} replay is now available**\n${url.href}`,nonce,url:url.href};
+}
+async function replayPayload(item, guildId, siteUrl) {
+  const {content,nonce,url} = replayText(item,guildId,siteUrl);
+  return {content,files:[{attachment:await replayImage(item.event,item.session),name:'freef1-replay.png',description:`${item.event.name} ${item.session.name} replay is now available on FreeF1.`}],components:[{type:1,components:[{type:2,style:5,label:'Watch replay',url}]}],allowedMentions:{parse:[]},nonce,enforceNonce:true};
+}
+async function findReplayMessage(channel, item, guildId, siteUrl, refreshKey = '') {
+  if (typeof channel?.messages?.fetch !== 'function') return null;
+  const {content,nonce: baseNonce} = replayText(item,guildId,siteUrl);
+  const nonce = refreshKey ? createHash('sha256').update(`${guildId}:${refreshKey}:${item.key}`).digest('hex').slice(0,24) : baseNonce;
+  try {
+    const messages = await channel.messages.fetch({limit:25});
+    const list = Array.isArray(messages) ? messages : [...messages.values()];
+    return list.find(message => String(message.nonce || '') === nonce || (!refreshKey && message.content === content)) || null;
+  } catch { return undefined; }
 }
 function createReplayService({fetchImpl=fetch,clock=Date.now}={}) {
   let cache=null,expires=0,pending=null;
   return {async list(season) {
     if(cache && clock()<expires) return cache;
     if(pending) return pending;
-    pending=(async()=>{const response=await fetchImpl(API,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(10_000)}); if(!response.ok) throw Error(`RacingLap HTTP ${response.status}`); const text=await response.text(); if(text.length>3_000_000) throw Error('RacingLap catalogue too large'); const items=parseReplays(JSON.parse(text),season,clock()); if (!items.length) throw Error('No valid F1 replay sessions in catalogue'); cache=items;expires=clock()+POLL_MS;return items;})().finally(()=>{pending=null});
+    pending=(async()=>{const response=await fetchImpl(API,{headers:{Accept:'application/json','User-Agent':'FreeF1/1.0 (+https://www.freef1.online)'},signal:AbortSignal.timeout(10_000)}); if(!response.ok) throw Error(`RacingLap HTTP ${response.status}`); const text=await response.text(); if(text.length>3_000_000) throw Error('RacingLap catalogue too large'); const items=parseReplays(JSON.parse(text),season,clock()); if (!items.length) throw Error('No valid F1 replay sessions in catalogue'); cache=items;expires=clock()+POLL_MS;return items;})().finally(()=>{pending=null});
     return pending;
   }};
 }
@@ -64,6 +78,13 @@ function createReplayPublisher({store,client,season,service,siteUrl,log=()=>{},p
         let sent=false;
         try {
           state=(await store.load({refresh:true})).guilds[guildId]; if(state.sent[item.key]) {await claim.release();continue;}
+          const existing=await findReplayMessage(channel,item,guildId,siteUrl);
+          if (existing === undefined) { await claim.release(); continue; }
+          if (existing) {
+            state.sent[item.key]={messageId:existing.id,at:now};
+            await store.save({strict:true});
+            continue;
+          }
           const message=await channel.send(await payloadBuilder(item,guildId,siteUrl)); sent=true; sentThisPass.add(item.key);
           state.sent[item.key]={messageId:message.id,at:now}; await store.save({strict:true}); log(`replay posted: ${item.key}`);
         } catch(error) {if(!sent) await claim.release(); throw error;}
@@ -81,15 +102,22 @@ function createReplayPublisher({store,client,season,service,siteUrl,log=()=>{},p
             state=(await store.load({refresh:true})).guilds[guildId];
             if (state.sent[refreshKey]) { await claim.release(); }
             else {
-              let messageId=state.sent[latestRace.key]?.messageId;
-              if (!sentThisPass.has(latestRace.key)) {
-                const payload=await payloadBuilder(latestRace,guildId,siteUrl);
-                // Distinct nonce: this is deliberately a new Discord message.
-                payload.nonce=createHash('sha256').update(`${guildId}:${refreshKey}:${latestRace.key}`).digest('hex').slice(0,24);
-                const message=await channel.send(payload); sent=true; messageId=message.id;
+              const existingRefresh=await findReplayMessage(channel,latestRace,guildId,siteUrl,refreshKey);
+              if (existingRefresh === undefined) { await claim.release(); }
+              else if (existingRefresh) {
+                state.sent[refreshKey]={messageId:existingRefresh.id,at:now};
+                await store.save({strict:true});
+              } else {
+                let messageId=state.sent[latestRace.key]?.messageId;
+                if (!sentThisPass.has(latestRace.key)) {
+                  const payload=await payloadBuilder(latestRace,guildId,siteUrl);
+                  // Distinct nonce: this is deliberately a new Discord message.
+                  payload.nonce=createHash('sha256').update(`${guildId}:${refreshKey}:${latestRace.key}`).digest('hex').slice(0,24);
+                  const message=await channel.send(payload); sent=true; messageId=message.id;
+                }
+                state.sent[refreshKey]={messageId,at:now};
+                await store.save({strict:true});
               }
-              state.sent[refreshKey]={messageId,at:now};
-              await store.save({strict:true});
               if (sent) log(`replay artwork refresh posted: ${latestRace.key}`);
             }
           } catch(error) { if (!sent) await claim.release(); throw error; }

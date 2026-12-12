@@ -81,7 +81,7 @@ function createResultsService({ fetchImpl = fetch, now = Date.now } = {}) {
   let sessionsCache = null, sessionsAt = 0, raceCache = null, raceAt = 0;
   const bbcCache = new Map();
   async function json(url) {
-    const res = await fetchImpl(url,{ headers:{Accept:'application/json'}, signal:AbortSignal.timeout(10000) });
+    const res = await fetchImpl(url,{ headers:{Accept:'application/json','User-Agent':'FreeF1/1.0 (+https://www.freef1.online)'}, signal:AbortSignal.timeout(10000) });
     if (!res.ok) throw Error(`Results provider HTTP ${res.status}`);
     return res.json();
   }
@@ -107,7 +107,7 @@ function createResultsService({ fetchImpl = fetch, now = Date.now } = {}) {
     const key = `${YEAR}/${slug}`;
     let item = bbcCache.get(key);
     if (!item || now() - item.at >= RETRY_MS) {
-      const response = await fetchImpl(`https://www.bbc.com/sport/formula1/${YEAR}/${slug}/results`, {headers:{Accept:'text/html'},signal:AbortSignal.timeout(10000)});
+      const response = await fetchImpl(`https://www.bbc.com/sport/formula1/${YEAR}/${slug}/results`, {headers:{Accept:'text/html','User-Agent':'FreeF1/1.0 (+https://www.freef1.online)'},signal:AbortSignal.timeout(10000)});
       if (!response.ok) return null;
       const html = await response.text();
       if (html.length > 2_000_000) return null;

@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const {PNG}=require('pngjs');
 const {parseReplays,replayImage,replayPayload,replayChannel,createReplayService,createReplayPublisher}=require('../bot/replay-service');
 const season=require('../bot/schedule-2026.json');
@@ -38,6 +39,18 @@ const make=(round,type,id)=>{const event=season.find(e=>e.round===round), sessio
  check=publisher();const one={async list(){return [race]}};check=createReplayPublisher({store,client,season,service:one,siteUrl:'https://www.freef1.online'});
  await assert.rejects(()=>check('guild',state.guilds.guild,t));assert.equal(holds.size,0);
  await check('guild',state.guilds.guild,t+60000);assert.equal(sent.length,1,'retry after Discord failure');
- require('node:fs').writeFileSync('/home/user/replay-announcement-preview.png',await replayImage(race.event,race.session));
+  state={guilds:{guild:{sent:{}}}};
+  holds=new Set();sent=[];
+  const refreshNonce=createHash('sha256').update(`guild:replay:artwork-refresh:2026-v1:${race.key}`).digest('hex').slice(0,24);
+  channel.messages={fetch:async()=>new Map([
+    ['existing',{id:'existing',content:payload.content,nonce:payload.nonce}],
+    ['refresh-existing',{id:'refresh-existing',content:payload.content,nonce:refreshNonce}]
+  ])};
+  check=publisher();
+  await check('guild',state.guilds.guild,t);
+  assert.equal(sent.length,0,'lost state is recovered from Discord history');
+  assert.equal(state.guilds.guild.sent[race.key].messageId,'existing');
+  assert.equal(state.guilds.guild.sent['replay:artwork-refresh:2026-v1'].messageId,'refresh-existing');
+  require('node:fs').writeFileSync('/home/user/replay-announcement-preview.png',await replayImage(race.event,race.session));
  console.log('Replay announcements: catalogue validation, image, direct link, bootstrap, deduplication, retry, cache passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
