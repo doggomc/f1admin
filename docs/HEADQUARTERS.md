@@ -17,7 +17,7 @@ The shared control-store variables below are separate from existing `UPSTASH_RED
 Provision a shared Upstash REST database for control settings. On Headquarters and every participating backend set:
 
 - `HQ_UPSTASH_REDIS_REST_URL` and `HQ_UPSTASH_REDIS_REST_TOKEN` to that shared database (secret; never use VITE variables).
-- `HQ_URL` on each replica to the Headquarters HTTPS origin only, e.g. `https://f1hq.onrender.com`.
+- `HQ_URL` on each replica to the Headquarters HTTPS origin only, e.g. `https://hq.freef1.online`.
 - `HQ_PUSH_SECRET` to the same strong random secret (at least 32 characters) on Headquarters and its replicas. Keep it private; rotate on all services together.
 - `CONTROL_ROLE=headquarters` on the separate Headquarters Render service; `CONTROL_ROLE=replica` on the main backend and future backend services. Keep `standalone` until the migration is ready.
 - Normal production admin credentials and secrets on every server; use unique credentials. Replica admin endpoints forward supported control changes to Headquarters after local admin authentication.
@@ -28,7 +28,7 @@ Provision a shared Upstash REST database for control settings. On Headquarters a
 On Headquarters, configure `HQ_PUSH_TARGETS` separately as a JSON array of named backend **origins** (not frontend URLs or health paths), for example:
 
 ```
-[{"name":"Main backend","url":"https://f1admin.onrender.com"}]
+[{"name":"Main backend","url":"https://admin.freef1.online"},{"name":"Backup backend","url":"https://backup-admin.freef1.online"}]
 ```
 
 Every backend must have the same `HQ_PUSH_SECRET` and shared-store credentials and be running in replica mode. Do not send this secret to an untrusted backend. The control request is HTTPS, has no redirects, and is authenticated. After a save, delivery failures are shown on the dashboard; the save itself remains committed. An offline backend keeps its last known state. When it restarts it reads the latest settings once; if it stays running but misses the request, use **Retry backend updates** when it is available, or make a later change. There is no automatic background retry or periodic check. If shared storage is unavailable when it receives a notification, the backend retains its prior state and reports failure. A successful HTTP health check does not guarantee update delivery.
@@ -36,7 +36,7 @@ Every backend must have the same `HQ_PUSH_SECRET` and shared-store credentials a
 On Headquarters, set `HQ_TARGETS` to a JSON array of named health-check URLs, for example:
 
 ```
-[{"name":"Main frontend","type":"frontend","url":"https://freef1-live.vercel.app/"},{"name":"Main backend","type":"backend","url":"https://f1admin.onrender.com/healthz"}]
+[{"name":"Main frontend","type":"frontend","url":"https://www.freef1.online/"},{"name":"Main backend","type":"backend","url":"https://admin.freef1.online/healthz"},{"name":"Backup frontend","type":"frontend","url":"https://backup.freef1.online/"},{"name":"Backup backend","type":"backend","url":"https://backup-admin.freef1.online/healthz"}]
 ```
 
 Add future services by editing this variable and redeploying Headquarters. Only deployment-configured HTTPS URLs are checked, with a five-second timeout and no redirects. The dashboard checks when loaded or when **Check status** is clicked; it does not run a periodic health monitor. An HTTP result is not proof of playback, end-user connectivity, synchronization, or complete feature health.
@@ -54,4 +54,4 @@ If rolling back to standalone, first stop Headquarters edits and back up the lat
 
 ## Manual site failover
 
-The Headquarters dashboard can redirect visitors from the main Vercel hostname to the backup when enabled. Existing site-config connections carry the setting; no health polling is added. This is a client-side redirect: it works only while the main frontend loads and can obtain fresh settings from its backend. If either is unreachable, manually share the backup URL instead; a separate entry point outside Vercel would be needed for reliable failover of a fully unavailable main frontend. The backup URL remains directly accessible and does not redirect back to main.
+The Headquarters dashboard can redirect visitors from the main frontend hostname to the backup when enabled. Existing site-config connections carry the setting; no health polling is added. This is a client-side redirect: it works only while the main frontend loads and can obtain fresh settings from its backend. If either is unreachable, manually share the backup URL instead; a separate entry point outside Vercel would be needed for reliable failover of a fully unavailable main frontend. The backup URL remains directly accessible and does not redirect back to main.

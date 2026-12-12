@@ -24,7 +24,7 @@ const bot = require('../bot/discord-bot'); Module._load = original;
   const channel = { messages:{fetch:async()=>{fetches++; return message}},send:async()=>{sends++;} };
   const guild = {id:'guild',name:'Test',roles:{cache:new discord.Collection()},channels:{cache:new Map([['panel-channel',channel]])}};
   const state = { guilds:{guild:{emojiIds:{},driverRoles:{},panels:{alerts:{channelId:'panel-channel',messageId:'old-panel'},grid:{channelId:'panel-channel',messageId:'old-grid'},team:{channelId:'panel-channel',messageId:'old-team'}},alerts:{channelId:'real-alerts',roleId:'configured-role'},sent:{},config:{}}} };
-  const instance = bot.start({ownerId:'owner',token:'test',siteUrl:'https://freef1-live.vercel.app',readLocalJson:()=>state,writeLocalJson:()=>{},log:()=>{}});
+  const instance = bot.start({ownerId:'owner',token:'test',siteUrl:'https://www.freef1.online',readLocalJson:()=>state,writeLocalJson:()=>{},log:()=>{}});
   instance.client.guilds.cache.set('guild',guild);
   try {
     instance.client.emit(discord.Events.ClientReady);

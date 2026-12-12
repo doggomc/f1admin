@@ -9,7 +9,7 @@ class FakeClient extends EventEmitter { constructor(){super();this.guilds={cache
 Module._load = function(name,parent,main){if(name==='discord.js')return {...discord,Client:FakeClient};return originalLoad.apply(this,arguments)};
 const bot = require('../bot/discord-bot'); Module._load=originalLoad;
 (async()=>{
-  const instance=bot.start({ownerId:'owner',token:'test',siteUrl:'https://freef1-live.vercel.app',discordInvite:'https://discord.gg/KYXHCAzhN4',log:()=>{}});
+  const instance=bot.start({ownerId:'owner',token:'test',siteUrl:'https://www.freef1.online',discordInvite:'https://discord.gg/KYXHCAzhN4',log:()=>{}});
   try {
     let resolveReply;const done=new Promise(r=>resolveReply=r);let deferred=false, result;
     instance.client.emit(discord.Events.InteractionCreate,{
@@ -24,7 +24,7 @@ const bot = require('../bot/discord-bot'); Module._load=originalLoad;
     assert.equal(result.files[0].attachment.subarray(1,4).toString(),'PNG');
     assert.deepEqual(result.allowedMentions,{parse:[]});
     const buttons=result.components[0].toJSON().components;
-    assert.equal(buttons[0].url,'https://freef1-live.vercel.app');assert.equal(buttons[1].url,'https://discord.gg/KYXHCAzhN4');
+    assert.equal(buttons[0].url,'https://www.freef1.online');assert.equal(buttons[1].url,'https://discord.gg/KYXHCAzhN4');
     console.log(`/website: public command, PNG (${result.files[0].attachment.length} bytes), correct links, no embed passed`);
   } finally {instance.stop()}
 })().catch(e=>{console.error(e);process.exitCode=1});

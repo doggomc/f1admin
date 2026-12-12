@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom');
 const siteDir = process.env.SITE_DIR || path.resolve(__dirname, '..', '..', 'vercelf1');
 const esbuild = require(require.resolve('esbuild', { paths:[siteDir] }));
 const js = esbuild.buildSync({ entryPoints:[path.join(siteDir,'src/features/race-times.ts')], bundle:true, write:false, format:'iife', globalName:'RaceTimesTest', platform:'browser' }).outputFiles[0].text;
-const dom = new JSDOM(fs.readFileSync(path.join(siteDir,'cockpit.html'),'utf8'), {runScripts:'outside-only',pretendToBeVisual:true,url:'https://freef1-live.vercel.app/cockpit'});
+const dom = new JSDOM(fs.readFileSync(path.join(siteDir,'cockpit.html'),'utf8'), {runScripts:'outside-only',pretendToBeVisual:true,url:'https://www.freef1.online/cockpit'});
 const { window } = dom; window.eval(js); const $ = id => window.document.getElementById(id);
 const now = Date.parse('2026-10-01T12:00:00Z'); window.Date.now = () => now;
 const event = (slug, offset, tz) => ({slug,round:1,name:slug,locality:slug,tz,sessions:[{slug:'fp1',name:'Practice 1',ts:now+offset},{slug:'race',name:'Race',ts:now+offset+86400000}]});

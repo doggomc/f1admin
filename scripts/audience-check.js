@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const origin = 'https://freef1.netlify.app';
+const origin = 'https://www.freef1.online';
 const { createAudience, classifyAgent, parseSummary, hllCount, dayKey, HLL_REGISTERS } = require('../analytics');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const checks = [];

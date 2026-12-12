@@ -128,12 +128,12 @@ async function sharedStoreRequest(command) {
   return payload;
 }
 const DEFAULT_ALLOWED_ORIGINS = PRODUCTION
-  ? 'https://freef1.online,https://www.freef1.online,https://freef1.netlify.app,https://freef1-live.vercel.app'
-  : 'https://freef1.online,https://www.freef1.online,https://freef1.netlify.app,https://freef1-live.vercel.app,http://localhost:4173,http://127.0.0.1:4173';
+  ? 'https://freef1.online,https://www.freef1.online'
+  : 'https://freef1.online,https://www.freef1.online,http://localhost:4173,http://127.0.0.1:4173';
 const ALLOWED_ORIGINS = new Set(parseOrigins(process.env.ALLOWED_ORIGIN || DEFAULT_ALLOWED_ORIGINS));
 // Vercel assigns a fresh hostname to each deployment. The team suffix is
 // required; frame-ancestors is generated per request from the approved referrer.
-const RELAY_LIVE_ORIGIN = 'https://freef1-live.vercel.app';
+const RELAY_LIVE_ORIGIN = 'https://www.freef1.online';
 // The site's own domain replaced the Vercel address (which now redirects to it).
 const RELAY_MAIN_ORIGINS = new Set([RELAY_LIVE_ORIGIN, 'https://freef1.online', 'https://www.freef1.online']);
 const RELAY_EXTRA_ORIGINS = new Set(parseOrigins(process.env.RELAY_ALLOWED_ORIGINS || ''));
@@ -1319,7 +1319,7 @@ app.get('/api/stream/weelo', async (req, res) => {
 /* Stripped (ad-free) weellz.live embed document + 16-byte AES-128 key relay.
    Video manifests and segments stream directly from weelo.live to the viewer's browser;
    only the cached player HTML shell and 16-byte decryption keys touch this process. */
-const WEELLZ_EMBED_FRAME_ANCESTORS = "https://freef1.online https://www.freef1.online https://freef1-live.vercel.app";
+const WEELLZ_EMBED_FRAME_ANCESTORS = "https://freef1.online https://www.freef1.online";
 function relayEmbedPolicy(req, res, policy) {
   const refererOrigin = normalizeOrigin(req.headers.referer || '');
   const preview = refererOrigin && isRelayOrigin(refererOrigin) && !RELAY_MAIN_ORIGINS.has(refererOrigin)

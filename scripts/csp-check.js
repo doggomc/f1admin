@@ -82,7 +82,7 @@ function walk(dir) {
   const directives = parsePolicy(sitePolicy);
   check('Netlify _headers declares a policy', sitePolicy.length > 0);
   check('site connect-src contains Race Control and direct data providers',
-    ['https://f1admin.onrender.com', 'https://api.openf1.org', 'https://api.jolpi.ca'].every(host => directives.get('connect-src')?.includes(host)), directives.get('connect-src') || '');
+    ['https://admin.freef1.online', 'https://api.openf1.org', 'https://api.jolpi.ca'].every(host => directives.get('connect-src')?.includes(host)), directives.get('connect-src') || '');
   const counterOrigin = 'wss://freef1-viewer-counter.calvinbotha1julie.workers.dev';
   const counterEndpoint = `${counterOrigin}/ws`;
 
@@ -117,7 +117,7 @@ function walk(dir) {
       headersText.includes('/bundles/*\n  Cache-Control: public, max-age=31536000, immutable')
     : ['/help.html', '/help.css', '/help.js'].every(route => headersText.includes(`${route}\n  Cache-Control: public, max-age=0, must-revalidate`));
   check('Help page uses local build assets with safe HTML and versioned-asset caching',
-    helpHtml.includes('https://f1admin.onrender.com') &&
+    helpHtml.includes('https://admin.freef1.online') &&
     (modern ? /<script type="module"[^>]+src="\/bundles\//.test(helpHtml) && /href="\/bundles\/help-[^"]+\.css"/.test(helpHtml)
       : helpHtml.includes('/help.js?v=') && helpHtml.includes('/help.css?v=')) && helpCacheRules);
   check('Help chat uses POST plus SSE and contains no polling or upload code',

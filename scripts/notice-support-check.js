@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const origin = 'https://freef1.netlify.app';
+const origin = 'https://www.freef1.online';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const checks = [];
 const check = (label, pass, detail = '') => checks.push({ label, pass: Boolean(pass), detail });

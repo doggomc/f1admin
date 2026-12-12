@@ -27,7 +27,7 @@ const child = spawn(process.execPath, ['server.js'], {
     PORT: String(port),
     SITE_CONFIG_STREAM_LIMIT: '1',
     NODE_ENV: 'test',
-    SITE_URL: 'https://freef1.netlify.app',
+    SITE_URL: 'https://www.freef1.online',
     ADMIN_USER: 'smoke-admin',
     ADMIN_PASS: 'smoke-password',
     ADMIN_SECRET: 'smoke-test-secret',
@@ -37,7 +37,7 @@ const child = spawn(process.execPath, ['server.js'], {
     UPSTASH_REDIS_REST_TOKEN: '',
     KV_REST_API_URL: '',
     KV_REST_API_TOKEN: '',
-    ALLOWED_ORIGIN: 'https://freef1.netlify.app',
+    ALLOWED_ORIGIN: 'https://www.freef1.online',
     DISCORD_BOT_TOKEN: '',
     DISCORD_GUILD_ID: '',
     DISCORD_OWNER_ID: '',
@@ -119,20 +119,20 @@ function nextConfigEvent(reader) {
     check('security headers are present', health.response.headers.get('x-powered-by') === null && health.response.headers.get('x-content-type-options') === 'nosniff');
 
     const home = await request('/', { redirect: 'manual' });
-    check('Render root redirects to the static Netlify site', home.response.status === 302 && home.response.headers.get('location') === 'https://freef1.netlify.app/');
+    check('Render root redirects to the static Netlify site', home.response.status === 302 && home.response.headers.get('location') === 'https://www.freef1.online/');
 
-    const siteConfig = await request('/api/site/config', { headers: { Origin: 'https://freef1.netlify.app' } });
+    const siteConfig = await request('/api/site/config', { headers: { Origin: 'https://www.freef1.online' } });
     check('public site config is served without admin credentials', siteConfig.response.status === 200 && siteConfig.body.maintenance?.active === false);
     check('News is removed from the public snapshot', !('news' in siteConfig.body));
     check('stored News is removed while other state survives migration', !fs.existsSync(path.join(dataDir, 'news.json')) && !('news' in JSON.parse(fs.readFileSync(path.join(dataDir, 'race-control.json'), 'utf8'))) && siteConfig.body.maintenance.message === 'keep me');
     check('public config is HTTP-cacheable for five minutes and edge-cached for 60s',
       /public, max-age=300/.test(siteConfig.response.headers.get('cache-control') || '') &&
       /public, s-maxage=60/.test(siteConfig.response.headers.get('netlify-cdn-cache-control') || ''));
-    check('CORS allows the public site origin', siteConfig.response.headers.get('access-control-allow-origin') === 'https://freef1.netlify.app');
+    check('CORS allows the public site origin', siteConfig.response.headers.get('access-control-allow-origin') === 'https://www.freef1.online');
     const deniedOrigin = await request('/api/site/config', { headers: { Origin: 'https://evil.example' } });
     check('untrusted browser origins are rejected', deniedOrigin.response.status === 403);
 
-    const helpConfig = await request('/api/help/config', { headers: { Origin: 'https://freef1.netlify.app' } });
+    const helpConfig = await request('/api/help/config', { headers: { Origin: 'https://www.freef1.online' } });
     check('Help configuration endpoint is public, uncached, and advertises text-only limits',
       helpConfig.response.status === 200 && helpConfig.body.available === false &&
       helpConfig.body.uploadsEnabled === false && helpConfig.body.limits?.initialMessage === 4000 &&
@@ -141,23 +141,23 @@ function nextConfigEvent(reader) {
       helpConfig.response.headers.get('access-control-allow-headers') === 'Content-Type, Authorization' &&
       helpConfig.response.headers.get('access-control-expose-headers') === 'Retry-After');
     const helpPreflight = await request('/api/help/ticket/messages', {
-      method: 'OPTIONS', headers: { Origin: 'https://freef1.netlify.app', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' }
+      method: 'OPTIONS', headers: { Origin: 'https://www.freef1.online', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' }
     });
     check('Help browser preflight allows authenticated POST requests',
-      helpPreflight.response.status === 204 && helpPreflight.response.headers.get('access-control-allow-origin') === 'https://freef1.netlify.app');
-    const helpNoToken = await request('/api/help/ticket/status', { headers: { Origin: 'https://freef1.netlify.app' } });
+      helpPreflight.response.status === 204 && helpPreflight.response.headers.get('access-control-allow-origin') === 'https://www.freef1.online');
+    const helpNoToken = await request('/api/help/ticket/status', { headers: { Origin: 'https://www.freef1.online' } });
     check('ticket status requires a browser bearer key', helpNoToken.response.status === 401);
 
-    const supportCount = await request('/api/notice/support', { headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportCount = await request('/api/notice/support', { headers: { Origin: 'https://www.freef1.online' } });
     check('notice support counter is public, uncached and starts at zero',
       supportCount.response.status === 200 && supportCount.body.count === 0 && supportCount.body.store === 'file' && supportCount.response.headers.get('cache-control') === 'no-store');
-    const supportBad = await request('/api/notice/support?t=short', { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportBad = await request('/api/notice/support?t=short', { method: 'POST', headers: { Origin: 'https://www.freef1.online' } });
     check('notice support rejects a malformed browser token', supportBad.response.status === 400);
     const supportToken = 'abcdefghijklmnopqrstuvwxyz012345';
-    const supportFirst = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
-    const supportAgain = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
-    const supportSecond = await request('/api/notice/support?t=zyxwvutsrqponmlkjihgfedcba987654', { method: 'POST', headers: { Origin: 'https://freef1.netlify.app' } });
-    const supportAfter = await request('/api/notice/support', { headers: { Origin: 'https://freef1.netlify.app' } });
+    const supportFirst = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://www.freef1.online' } });
+    const supportAgain = await request(`/api/notice/support?t=${supportToken}`, { method: 'POST', headers: { Origin: 'https://www.freef1.online' } });
+    const supportSecond = await request('/api/notice/support?t=zyxwvutsrqponmlkjihgfedcba987654', { method: 'POST', headers: { Origin: 'https://www.freef1.online' } });
+    const supportAfter = await request('/api/notice/support', { headers: { Origin: 'https://www.freef1.online' } });
     check('notice support counts each browser once',
       supportFirst.response.status === 200 && supportFirst.body.counted === true && supportFirst.body.count === 1 &&
       supportAgain.body.counted === false && supportAgain.body.count === 1 &&
@@ -167,7 +167,7 @@ function nextConfigEvent(reader) {
 
     updateController = new AbortController();
     const siteUpdates = await fetch(`${base}/api/site/updates`, {
-      headers: { Origin: 'https://freef1.netlify.app', Accept: 'text/event-stream' },
+      headers: { Origin: 'https://www.freef1.online', Accept: 'text/event-stream' },
       signal: updateController.signal
     });
     updateReader = siteUpdates.body.getReader();
@@ -176,7 +176,7 @@ function nextConfigEvent(reader) {
     check('public update stream sends an initial compact config snapshot without caching',
       siteUpdates.status === 200 && (siteUpdates.headers.get('content-type') || '').includes('text/event-stream') &&
       /no-cache, no-transform/.test(siteUpdates.headers.get('cache-control') || '') && initialPush.maintenance?.active === false);
-    const overflow = await fetch(`${base}/api/site/updates`, { headers: { Origin: 'https://freef1.netlify.app', Accept: 'text/event-stream', 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(3000) });
+    const overflow = await fetch(`${base}/api/site/updates`, { headers: { Origin: 'https://www.freef1.online', Accept: 'text/event-stream', 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(3000) });
     const overflowText = await overflow.text();
     check('overflow config clients receive a snapshot and jittered retry without holding a connection',
       overflow.status === 200 && overflowText.includes('event: config') && /retry: (9\d{4}|1[0-4]\d{4})/.test(overflowText) &&
@@ -246,10 +246,10 @@ function nextConfigEvent(reader) {
     const pushedPageOutage = await readNextConfigEvent();
     check('Page Control outage is broadcast immediately to open public tabs',
       pushedPageOutage.pages?.disabled?.includes('standings') && pushedPageOutage.pages?.disabled?.includes('help') && ['other','replays','other-streams'].every(id => pushedPageOutage.pages?.disabled?.includes(id)));
-    const pausedHelpConfig = await request('/api/help/config', { headers: { Origin: 'https://freef1.netlify.app' } });
+    const pausedHelpConfig = await request('/api/help/config', { headers: { Origin: 'https://www.freef1.online' } });
     const pausedHelpCreate = await request('/api/help/tickets', {
       method: 'POST',
-      headers: { Origin: 'https://freef1.netlify.app', 'Content-Type': 'application/json' },
+      headers: { Origin: 'https://www.freef1.online', 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Tester', category: 'website', message: 'Testing paused help desk.' })
     });
     check('disabling Help in Page Control pauses /api/help/config and blocks ticket creation with 503',
@@ -510,7 +510,7 @@ function nextConfigEvent(reader) {
       badSfUhd.response.status === 400);
     const previewConfig = await request('/api/site/config', { headers: { Origin: 'https://deploy-preview-42--freef1.netlify.app' } });
     const mirrorPreviewConfig = await request('/api/site/config', { headers: { Origin: 'https://deploy-preview-8--freef2.netlify.app' } });
-    const vercelProdConfig = await request('/api/site/config', { headers: { Origin: 'https://freef1-live.vercel.app' } });
+    const vercelProdConfig = await request('/api/site/config', { headers: { Origin: 'https://www.freef1.online' } });
     const vercelPreviewConfig = await request('/api/site/config', { headers: { Origin: 'https://freef1-live-git-main-team.vercel.app' } });
     const rogueNetlify = await request('/api/site/config', { headers: { Origin: 'https://random-other-site.netlify.app' } });
     const rogueVercel = await request('/api/site/config', { headers: { Origin: 'https://random-other-site.vercel.app' } });
@@ -523,8 +523,8 @@ function nextConfigEvent(reader) {
     });
     const allowedWeeloState = await request('/api/stream/weelo', {
       headers: {
-        Origin: 'https://freef1.netlify.app',
-        Referer: 'https://freef1.netlify.app/cockpit.html',
+        Origin: 'https://www.freef1.online',
+        Referer: 'https://www.freef1.online/cockpit.html',
         'Sec-Fetch-Dest': 'empty',
         'Sec-Fetch-Mode': 'cors',
         'X-FreeF1-Client': 'cockpit'
@@ -537,7 +537,7 @@ function nextConfigEvent(reader) {
       mirrorPreviewConfig.response.status === 200 &&
       mirrorPreviewConfig.response.headers.get('access-control-allow-origin') === 'https://deploy-preview-8--freef2.netlify.app' &&
       vercelProdConfig.response.status === 200 &&
-      vercelProdConfig.response.headers.get('access-control-allow-origin') === 'https://freef1-live.vercel.app' &&
+      vercelProdConfig.response.headers.get('access-control-allow-origin') === 'https://www.freef1.online' &&
       vercelPreviewConfig.response.status === 200 &&
       vercelPreviewConfig.response.headers.get('access-control-allow-origin') === 'https://freef1-live-git-main-team.vercel.app' &&
       rogueNetlify.response.status === 403 &&

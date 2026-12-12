@@ -1,7 +1,7 @@
 const fs=require('fs'), path=require('path'), {JSDOM}=require('jsdom');
 const siteDir=path.resolve('/home/user/netlifyf1');
 const html=fs.readFileSync(path.join(siteDir,'index.html'),'utf8');
-const dom=new JSDOM(html,{runScripts:'outside-only',pretendToBeVisual:true,url:'https://freef1.netlify.app/'});
+const dom=new JSDOM(html,{runScripts:'outside-only',pretendToBeVisual:true,url:'https://www.freef1.online/'});
 const w=dom.window;
 w.matchMedia=()=>({matches:false,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){}});
 w.requestIdleCallback=cb=>setTimeout(()=>cb({timeRemaining:()=>50}),0);

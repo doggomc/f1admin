@@ -1,7 +1,7 @@
 # Render deployment — FreeF1 Race Control
 
-The public FreeF1 site is a static Netlify deployment. This Render service is a
-small **control plane** at `https://f1admin.onrender.com`: it serves the
+The public FreeF1 site is a static frontend deployment. This Render service is a
+small **control plane** at `https://admin.freef1.online`: it serves the
 password-protected admin page, a cacheable public config endpoint and a
 push-only config update stream, and (optionally) the existing Discord bot and
 low-bandwidth Help-ticket API. It does not proxy streams, standings, OpenF1
@@ -41,9 +41,10 @@ only data that has already been cached in that browser can be shown offline.
 - **Health check path:** `/healthz`
 - **Bind address:** the app listens on `0.0.0.0` and Render's `PORT`
 
-The app's backend URL is set in the static site at
-`netlifyf1/app.js` (`https://f1admin.onrender.com`). If the Render hostname is
-changed, update that constant and the CSP in `netlifyf1/_headers` together.
+The app's backend URL is set in the frontend at
+`vercelf1/src/config.ts` (`https://admin.freef1.online`). If the backend hostname is
+changed, update the frontend backend references and CSP in `vercelf1/vercel.json`
+and `vercelf1/site-assets/_headers` together.
 
 ### Required environment variables
 
@@ -53,7 +54,7 @@ changed, update that constant and the CSP in `netlifyf1/_headers` together.
 | `ADMIN_USER` | Race Control login username. |
 | `ADMIN_PASS` | Strong password; default minimum is 12 characters (16 recommended). |
 | `ADMIN_SECRET` | At least 32 random characters for signing the admin session cookie; use 64 hex characters. |
-| `ALLOWED_ORIGIN` | Public site origin, normally `https://freef1.online` (the code default already lists it, with `www`, Netlify and the Vercel address). Netlify deploy-preview origins for this site are also allowed. |
+| `ALLOWED_ORIGIN` | Public site origins, normally `https://freef1.online,https://www.freef1.online`. Approved deploy-preview origins for this site are also allowed. |
 | `TRUST_PROXY_HOPS` | `1` on Render. Increase only if you deliberately add another trusted proxy. |
 
 Generate a strong session secret:

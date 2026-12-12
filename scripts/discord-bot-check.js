@@ -91,7 +91,7 @@ check('session alerts recover the session\'s own message when the stored id is s
   process.exit(failed.length ? 1 : 0);
 })();
 const { _test: botTest } = require('../bot/discord-bot');
-const grid = botTest.driverPanelEmbed('https://freef1-live.vercel.app');
+const grid = botTest.driverPanelEmbed('https://www.freef1.online');
 const gridButtons = botTest.gridRows({ emojiIds: { '51': '123456789012345678' } }).flatMap(row => row.toJSON().components);
 check('Haas grid offers Camara 51 instead of Ocon and has a matching emoji asset',
   botTest.ALL_DRIVERS.some(d => d.num === 51 && d.code === 'CAM' && d.team === 'Haas') &&

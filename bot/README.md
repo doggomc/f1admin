@@ -45,7 +45,7 @@ other privileged intents for this feature.
    | `DISCORD_GUILD_ID` | Required for Help tickets. Slash commands other than `/website` are registered only in FreeF1 server `1546937375186358393`; `/website` is registered globally. Global changes may take time to propagate. |
    | `DISCORD_OWNER_ID` | Owner account allowed to use administrative commands and private tickets. Required for Help tickets. |
    | `DISCORD_INVITE` | Optional invite URL used by `/website`. |
-   | `SITE_URL` | Optional; defaults to `https://freef1.netlify.app`. |
+   | `SITE_URL` | Optional; defaults to `https://www.freef1.online`. |
    | `DISCORD_TICKETS_ENABLED` | Optional, default `false`. Set to `true` only after the setup in the Help tickets section. |
    | `DISCORD_TICKET_CATEGORY_ID` | Optional Discord category under which private `ticket-0001` channels are created. |
    | `DISCORD_TICKET_STAFF_ROLE_ID` | Optional role allowed to view and reply to tickets; `DISCORD_OWNER_ID` always retains access. |

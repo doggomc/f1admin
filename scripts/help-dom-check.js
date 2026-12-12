@@ -51,7 +51,7 @@ function setRandom(window) {
     console.log(` ok    ${label}`);
   };
 
-  const dom = new JSDOM(pageHtml, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://freef1.netlify.app/help.html' });
+  const dom = new JSDOM(pageHtml, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://www.freef1.online/help.html' });
   const { window } = dom;
   window.scrollTo = () => {};
   setHidden(window, true);
@@ -131,7 +131,7 @@ function setRandom(window) {
 
   // Inject a notification target into the legacy non-help-page fixture; this checks
   // the shared help code's rendering, not whether the current homepage mounts it.
-  const badgeDom = new JSDOM(indexHtml.replace('</body>', '<span class="help-notification-dot" hidden></span></body>'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://freef1.netlify.app/' });
+  const badgeDom = new JSDOM(indexHtml.replace('</body>', '<span class="help-notification-dot" hidden></span></body>'), { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://www.freef1.online/' });
   const badgeWindow = badgeDom.window;
   setHidden(badgeWindow, true);
   badgeWindow.Headers = Headers;
@@ -156,7 +156,7 @@ function setRandom(window) {
     dots.length === 1 && dots.every(dot => dot.hidden === false));
   badgeWindow.close();
 
-  const offlineDom = new JSDOM(pageHtml, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://freef1.netlify.app/help.html' });
+  const offlineDom = new JSDOM(pageHtml, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://www.freef1.online/help.html' });
   const offlineWindow = offlineDom.window;
   setHidden(offlineWindow, true);
   setRandom(offlineWindow);

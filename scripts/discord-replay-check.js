@@ -11,9 +11,9 @@ const make=(round,type,id)=>{const event=season.find(e=>e.round===round), sessio
  assert.equal(parseReplays({...json,replays:[{...make(22,'race','bad'),feeds:[{embed:'https://weellz.live/replay?id=ok&bad=x'}]}]},season,t).length,0);
  assert.equal(parseReplays({...json,replays:[make(22,'race','future')]},season,Date.parse('2026-11-29T15:00:00Z')).length,0);
  assert.throws(()=>parseReplays({api:'racinglap',version:2,replays:[]},season,t));
- const race=parsed.at(-1), payload=await replayPayload(race,'guild','https://freef1.netlify.app');
- assert.match(payload.content,/Qatar Grand Prix · Race/);assert.match(payload.content,/https:\/\/freef1.netlify.app\/replay-cockpit\?e=fullraces-2026-22&s=race/);
- assert.equal(payload.components[0].components[0].url,'https://freef1.netlify.app/replay-cockpit?e=fullraces-2026-22&s=race');
+ const race=parsed.at(-1), payload=await replayPayload(race,'guild','https://www.freef1.online');
+ assert.match(payload.content,/Qatar Grand Prix · Race/);assert.match(payload.content,/https:\/\/www.freef1.online\/replay-cockpit\?e=fullraces-2026-22&s=race/);
+ assert.equal(payload.components[0].components[0].url,'https://www.freef1.online/replay-cockpit?e=fullraces-2026-22&s=race');
  assert.equal(PNG.sync.read(payload.files[0].attachment).width,1200);assert.deepEqual(payload.allowedMentions,{parse:[]});assert(payload.enforceNonce);
  let calls=0, now=t; const service=createReplayService({clock:()=>now,fetchImpl:async()=>{calls++;return{ok:true,text:async()=>JSON.stringify(json)}}});
  await Promise.all([service.list(season),service.list(season)]);await service.list(season);assert.equal(calls,1);now+=300001;await service.list(season);assert.equal(calls,2);
@@ -23,7 +23,7 @@ const make=(round,type,id)=>{const event=season.find(e=>e.round===round), sessio
  const guild={channels:{cache:new Map([['c',channel]])}},client={guilds:{cache:new Map([['guild',guild]])}};
  assert.equal(replayChannel(guild),channel); assert.equal(replayChannel({channels:{cache:new Map([['a',channel],['b',channel]])}}),null);
  let catalogue=parsed.slice(0,3);const list={async list(){return catalogue}};
- const publisher=()=>createReplayPublisher({store,client,season,service:list,siteUrl:'https://freef1.netlify.app'});
+ const publisher=()=>createReplayPublisher({store,client,season,service:list,siteUrl:'https://www.freef1.online'});
  let check=publisher();await check('guild',state.guilds.guild,t);assert.equal(sent.length,1);assert.match(sent[0].content,/Las Vegas Grand Prix/);
  catalogue=parsed;await check('guild',state.guilds.guild,t+300000);assert.equal(sent.length,2);assert.match(sent[1].content,/Qatar Grand Prix/);
  check=publisher();await check('guild',state.guilds.guild,t+600000);assert.equal(sent.length,2,'restart does not repost');
@@ -31,11 +31,11 @@ const make=(round,type,id)=>{const event=season.find(e=>e.round===round), sessio
  state={guilds:{guild:{sent:{'replay:init':{at:t},[race.key]:{messageId:'old',at:t},...Object.fromEntries(parsed.slice(0,-1).map(x=>[x.key,{at:t,baseline:true}]))}}}};
  holds=new Set();sent=[]; check=publisher();
  await check('guild',state.guilds.guild,t); assert.equal(sent.length,1,'existing latest race is reposted once');
- assert.notEqual(sent[0].nonce,(await replayPayload(race,'guild','https://freef1.netlify.app')).nonce);
+ assert.notEqual(sent[0].nonce,(await replayPayload(race,'guild','https://www.freef1.online')).nonce);
  check=publisher();await check('guild',state.guilds.guild,t+300000); assert.equal(sent.length,1,'one-time repost survives restart');
  let failed=true;state={guilds:{guild:{sent:{'replay:init':{at:t}}}}};holds=new Set();sent=[];
  channel.send=async p=>{if(failed){failed=false;throw Error('offline')}sent.push(p);return{id:'ok'}};
- check=publisher();const one={async list(){return [race]}};check=createReplayPublisher({store,client,season,service:one,siteUrl:'https://freef1.netlify.app'});
+ check=publisher();const one={async list(){return [race]}};check=createReplayPublisher({store,client,season,service:one,siteUrl:'https://www.freef1.online'});
  await assert.rejects(()=>check('guild',state.guilds.guild,t));assert.equal(holds.size,0);
  await check('guild',state.guilds.guild,t+60000);assert.equal(sent.length,1,'retry after Discord failure');
  require('node:fs').writeFileSync('/home/user/replay-announcement-preview.png',await replayImage(race.event,race.session));

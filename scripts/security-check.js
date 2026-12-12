@@ -22,7 +22,7 @@ function startServer(extra = {}) {
       ...process.env,
       NODE_ENV: 'test',
       PORT: String(port),
-      SITE_URL: 'https://freef1.netlify.app',
+      SITE_URL: 'https://www.freef1.online',
       ADMIN_USER: 'security-admin',
       ADMIN_PASS: 'security-password',
       ADMIN_SECRET: 'security-test-secret',
@@ -32,7 +32,7 @@ function startServer(extra = {}) {
       UPSTASH_REDIS_REST_TOKEN: '',
       KV_REST_API_URL: '',
       KV_REST_API_TOKEN: '',
-      ALLOWED_ORIGIN: 'https://freef1.netlify.app',
+      ALLOWED_ORIGIN: 'https://www.freef1.online',
       TRUST_PROXY_HOPS: '0',
       ...extra
     },
@@ -68,18 +68,18 @@ async function json(response) {
   const server = startServer();
   try {
     await ready(server);
-    const allowed = await fetch(server.base + '/api/site/config', { headers: { Origin: 'https://freef1.netlify.app' } });
-    check('public site origin can read config', allowed.status === 200 && allowed.headers.get('access-control-allow-origin') === 'https://freef1.netlify.app');
+    const allowed = await fetch(server.base + '/api/site/config', { headers: { Origin: 'https://www.freef1.online' } });
+    check('public site origin can read config', allowed.status === 200 && allowed.headers.get('access-control-allow-origin') === 'https://www.freef1.online');
     const denied = await fetch(server.base + '/api/site/config', { headers: { Origin: 'https://untrusted.example' } });
     check('foreign origins cannot read public config', denied.status === 403);
 
     const updateController = new AbortController();
     const updates = await fetch(server.base + '/api/site/updates', {
-      headers: { Origin: 'https://freef1.netlify.app', Accept: 'text/event-stream' },
+      headers: { Origin: 'https://www.freef1.online', Accept: 'text/event-stream' },
       signal: updateController.signal
     });
     check('public site origin can open the config-only live update stream',
-      updates.status === 200 && updates.headers.get('access-control-allow-origin') === 'https://freef1.netlify.app' &&
+      updates.status === 200 && updates.headers.get('access-control-allow-origin') === 'https://www.freef1.online' &&
       (updates.headers.get('content-type') || '').includes('text/event-stream') &&
       /no-cache, no-transform/.test(updates.headers.get('cache-control') || ''));
     updateController.abort();
@@ -92,7 +92,7 @@ async function json(response) {
     check('admin source manager is not public', external.status === 401);
     const sameOrigin = server.base;
     const csrf = await fetch(server.base + '/admin/api/login', {
-      method: 'POST', headers: { Origin: 'https://freef1.netlify.app', 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Origin: 'https://www.freef1.online', 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: 'security-admin', password: 'security-password' })
     });
     check('cross-origin login is blocked', csrf.status === 403);
@@ -104,7 +104,7 @@ async function json(response) {
     const cookie = (session.headers.get('set-cookie') || '').split(/,(?=\s*f1admin\.sid(?:\.sig)?=)/).map(part => part.split(';')[0].trim()).filter(Boolean).join('; ');
     check('correct credentials establish an admin session', session.status === 200 && Boolean(cookie));
     const crossSiteMutation = await fetch(server.base + '/admin/api/maintenance', {
-      method: 'POST', headers: { Origin: 'https://freef1.netlify.app', Cookie: cookie, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Origin: 'https://www.freef1.online', Cookie: cookie, 'Content-Type': 'application/json' },
       body: JSON.stringify({ active: true })
     });
     check('same-site cookie cannot authorize cross-origin admin changes', crossSiteMutation.status === 403);

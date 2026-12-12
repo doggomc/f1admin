@@ -69,7 +69,7 @@ const FREEF1_RED = 0xE10600;
 const FREEF1_GREEN = 0x00D57E;
 const FREEF1_AMBER = 0xFFB020;
 const ROLE_NAME_RE = /^(\d{1,2}) \| ([A-Z]{3})$/;
-const SITE_LABEL = 'freef1.netlify.app';
+const SITE_LABEL = 'www.freef1.online';
 const DEFAULT_TICKET_STAFF_ROLE_IDS = Object.freeze(['1566540793794134226']);
 
 async function registerSlashCommands(rest, applicationId, commands, log) {

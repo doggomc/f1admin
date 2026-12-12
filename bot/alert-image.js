@@ -45,7 +45,7 @@ ${state === 'end' ? `<rect x="153" y="378" width="56" height="56" rx="14" fill="
 `}
 <path d="M130 492H1070" stroke="#fff" stroke-opacity=".08"/>
 <rect x="130" y="514" width="28" height="28" rx="8" fill="#d70600"/><svg x="136" y="520" width="16" height="16" viewBox="0 0 24 24"><path d="M2 17.5L7.5 6.5h5.2l-2 4h4.6l-1.6 3.2H8.9l-1.7 3.8H2z" fill="#fff"/><path d="M14.5 6.5H22l-1.7 3.4h-7.5l1.7-3.4z" fill="#fff" opacity=".72"/></svg><text x="170" y="534" fill="#dddfe4" font-family="Archivo" font-size="19" font-weight="700">FreeF1</text>
-<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">${state === 'end' ? 'The chequered flag is out' : live ? `Live from ${footerLocation}` : 'See you in the cockpit'}  ·  freef1-live.vercel.app</text>
+<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">${state === 'end' ? 'The chequered flag is out' : live ? `Live from ${footerLocation}` : 'See you in the cockpit'}  ·  www.freef1.online</text>
 </g></svg>`;
 }
 // Replay announcements share the same visual system as the session alerts.
@@ -90,7 +90,7 @@ function alertsPanelSvg() {
 <text x="230" y="398" fill="#f4f4f6" font-family="DejaVu Sans" font-size="19" font-weight="700">Choose your notifications</text><text x="230" y="426" fill="#a9abaf" font-family="DejaVu Sans" font-size="14" font-weight="700">Use the button below to opt in or out.</text>
 <path d="M130 492H1070" stroke="#fff" stroke-opacity=".08"/>
 <rect x="130" y="514" width="28" height="28" rx="8" fill="#d70600"/><svg x="136" y="520" width="16" height="16" viewBox="0 0 24 24"><path d="M2 17.5L7.5 6.5h5.2l-2 4h4.6l-1.6 3.2H8.9l-1.7 3.8H2z" fill="#fff"/><path d="M14.5 6.5H22l-1.7 3.4h-7.5l1.7-3.4z" fill="#fff" opacity=".72"/></svg><text x="170" y="534" fill="#dddfe4" font-family="Archivo" font-size="19" font-weight="700">FreeF1</text>
-<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">Never miss lights out  ·  freef1-live.vercel.app</text>
+<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">Never miss lights out  ·  www.freef1.online</text>
 </g></svg>`;
 }
 function websiteSvg() {
@@ -109,7 +109,7 @@ function websiteSvg() {
 <text x="230" y="398" fill="#f4f4f6" font-family="DejaVu Sans" font-size="19" font-weight="700">Head to the cockpit</text><text x="230" y="426" fill="#a9abaf" font-family="DejaVu Sans" font-size="14" font-weight="700">Use the buttons below to visit FreeF1 or join the community.</text>
 <path d="M130 492H1070" stroke="#fff" stroke-opacity=".08"/>
 <rect x="130" y="514" width="28" height="28" rx="8" fill="#d70600"/><svg x="136" y="520" width="16" height="16" viewBox="0 0 24 24"><path d="M2 17.5L7.5 6.5h5.2l-2 4h4.6l-1.6 3.2H8.9l-1.7 3.8H2z" fill="#fff"/><path d="M14.5 6.5H22l-1.7 3.4h-7.5l1.7-3.4z" fill="#fff" opacity=".72"/></svg><text x="170" y="534" fill="#dddfe4" font-family="Archivo" font-size="19" font-weight="700">FreeF1</text>
-<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">See you in the cockpit  ·  freef1-live.vercel.app</text>
+<text x="1070" y="533" text-anchor="end" fill="#85898f" font-family="DejaVu Sans" font-size="13" font-weight="700">See you in the cockpit  ·  www.freef1.online</text>
 </g></svg>`;
 }
 

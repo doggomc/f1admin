@@ -32,7 +32,7 @@ let customDraft = {};
 let removedDraft = new Set();
 let linkReport = {};
 let linkCheckedAt = 0;
-const PUBLIC_SITE_URL = 'https://freef1-live.vercel.app';
+const PUBLIC_SITE_URL = 'https://www.freef1.online';
 let linkSiteUrl = PUBLIC_SITE_URL;
 
 function publicSiteUrl(value) {
