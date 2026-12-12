@@ -1863,3 +1863,7 @@ body {
   .manager-hero h1 { font-size: 48px; }
 }
 
+/* Priority controls lead the operations column. */
+.control-col > #pageControlSection { order: -2; }
+.control-col > #maintenanceSection { order: -1; }
+
