@@ -1432,6 +1432,7 @@ function start(deps) {
   let stopped = false;
   let retryTimer = null;
   let loginAttempts = 0;
+  const loginTimeoutMs = Number(deps.loginTimeoutMs) > 0 ? Number(deps.loginTimeoutMs) : 20000;
   const clearLoginRetry = () => {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
@@ -1495,20 +1496,33 @@ function start(deps) {
   client.on(Events.ShardError, (error, shardId) => log(`shard ${shardId} error:`, error.message));
   client.on(Events.ShardDisconnect, (event, shardId) => log(`shard ${shardId} disconnected (${event?.code || 'unknown'}); Discord will reconnect`));
   client.on(Events.ShardReconnecting, shardId => log(`shard ${shardId} reconnecting`));
+  client.on(Events.ShardReady, shardId => log(`shard ${shardId} ready`));
   client.on(Events.Warn, message => log('client warning:', message));
 
   async function connect() {
     if (stopped) return;
     const attempt = ++loginAttempts;
     log(attempt === 1 ? 'starting Discord gateway connection' : `retrying Discord gateway connection (attempt ${attempt})`);
+    let timeout;
     try {
-      await client.login(token);
+      await Promise.race([
+        client.login(token),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => {
+            // A stalled gateway socket must not keep the bot offline indefinitely.
+            Promise.resolve(client.destroy()).catch(() => {});
+            reject(new Error(`Discord gateway connection timed out after ${loginTimeoutMs}ms`));
+          }, loginTimeoutMs);
+        })
+      ]);
     } catch (error) {
       log('login failed:', error.message);
       if (stopped) return;
       clearLoginRetry();
       const delay = Math.min(30000, attempt * 1000);
       retryTimer = setTimeout(() => { void connect(); }, delay);
+    } finally {
+      clearTimeout(timeout);
     }
   }
   void connect();

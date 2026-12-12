@@ -9,6 +9,8 @@ const path = require('node:path');
 const discord = require('discord.js');
 const loginTokens = [];
 let client;
+let hangMode = false;
+let hangLoginCount = 0;
 
 class FakeClient extends EventEmitter {
   constructor() {
@@ -21,6 +23,11 @@ class FakeClient extends EventEmitter {
   }
   async login(token) {
     loginTokens.push(token);
+    this.destroyed = false;
+    if (hangMode) {
+      hangLoginCount++;
+      if (hangLoginCount === 1) return new Promise(() => {});
+    }
     if (loginTokens.length === 1) throw new Error('temporary gateway failure');
     this.user = {
       tag: 'FreeF1#0001',
@@ -74,6 +81,27 @@ Module._load = originalLoad;
   instance.stop();
   assert.equal(client.destroyed, true);
 
+  hangMode = true;
+  const timeoutLogs = [];
+  const timedOut = bot.start({
+    token: 'hang-test-token',
+    ownerId: '915483308522086460',
+    guildId: '',
+    siteUrl: 'https://www.freef1.online',
+    ticketsEnabled: false,
+    loginTimeoutMs: 60,
+    readLocalJson: () => ({ guilds: {} }),
+    writeLocalJson: () => true,
+    upstash: null,
+    fileKey: path.join(__dirname, 'startup-timeout-check.json'),
+    log: (...args) => timeoutLogs.push(args.join(' ')),
+  });
+  await new Promise(resolve => setTimeout(resolve, 1250));
+  assert.equal(hangLoginCount, 2);
+  assert(timeoutLogs.some(line => line.includes('Discord gateway connection timed out')));
+  assert(timeoutLogs.some(line => line.includes('connected as FreeF1#0001')));
+  timedOut.stop();
+
   const emptyLogs = [];
   const empty = bot.start({
     token: ' \n', ownerId: 'owner', ticketsEnabled: false,
@@ -81,5 +109,5 @@ Module._load = originalLoad;
   });
   assert(emptyLogs.some(line => line.includes('DISCORD_BOT_TOKEN is empty after trimming')));
   empty.stop();
-  console.log('Discord startup: token normalization, retry, ready handling and shutdown passed');
+  console.log('Discord startup: token normalization, rejection retry, stalled-login timeout, ready handling and shutdown passed');
 })().catch(error => { console.error(error); process.exitCode = 1; });
