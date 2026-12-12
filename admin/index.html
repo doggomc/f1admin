@@ -8,37 +8,46 @@
   <meta name="theme-color" content="#0e0f11">
   <link rel="icon" type="image/svg+xml" href="/admin/favicon.svg?v=freef1">
   <link rel="stylesheet" href="/admin/fonts.css?v=4">
-  <link rel="stylesheet" href="/admin/admin.css?v=7">
+  <link rel="stylesheet" href="/admin/admin.css?v=8">
 </head>
 <body>
   <section id="authScreen" class="auth-screen">
-    <div class="auth-card inset-hl">
-      <div class="auth-brand">
+    <div class="auth-shell">
+      <div class="auth-intro">
         <a class="brand" href="https://www.freef1.online/" target="_blank" rel="noopener noreferrer">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none"><path d="M5 22L10.5 10H27L24.8 14.5H13.6L12.5 17H22.6L20.5 21.2H10.6L10.2 22H5Z" fill="#fff"/></svg>
           </span>
           <span>FreeF1</span>
         </a>
-        <span class="brand-tag">Race Control</span>
+        <div class="eyebrow"><span class="swatch"></span>FreeF1 / Operations</div>
+        <h1>Race<br><em>Control.</em></h1>
+        <p>One quiet control room for the public site, live feeds, and race weekend state.</p>
+        <div class="auth-specs" aria-label="Platform capabilities">
+          <span><b>01</b> Event-driven updates</span>
+          <span><b>02</b> Secure operator access</span>
+        </div>
       </div>
-      <h1>Sign in to Race Control</h1>
-      <p class="auth-copy">Manage page availability, live stream feeds, schedule windows, and maintenance state.</p>
-      <form id="loginForm" class="auth-form" method="post" action="/admin/api/login" autocomplete="on">
-        <label class="field">
-          <span>Username</span>
-          <input id="usernameInput" name="username" type="text" autocomplete="username" placeholder="Admin username" required>
-        </label>
-        <label class="field">
-          <span>Password</span>
-          <input id="passwordInput" name="password" type="password" autocomplete="current-password" placeholder="Admin password" required>
-        </label>
-        <button class="btn btn-primary auth-submit" id="loginBtn" type="submit">Sign in</button>
-      </form>
-      <p class="status-line" id="loginError" role="alert"></p>
-      <div class="auth-footer">
-        <span>Zero-polling control plane</span>
-        <a href="https://www.freef1.online/" target="_blank" rel="noopener noreferrer">Open FreeF1 ↗</a>
+      <div class="auth-card inset-hl">
+        <div class="auth-card-head"><span class="card-kicker">Restricted access</span><span class="pill">Operator console</span></div>
+        <h2>Sign in</h2>
+        <p class="auth-copy">Use your Race Control credentials to continue.</p>
+        <form id="loginForm" class="auth-form" method="post" action="/admin/api/login" autocomplete="on">
+          <label class="field">
+            <span>Username</span>
+            <input id="usernameInput" name="username" type="text" autocomplete="username" placeholder="Admin username" required>
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="passwordInput" name="password" type="password" autocomplete="current-password" placeholder="Admin password" required>
+          </label>
+          <button class="btn btn-primary auth-submit" id="loginBtn" type="submit">Sign in</button>
+        </form>
+        <p class="status-line" id="loginError" role="alert"></p>
+        <div class="auth-footer">
+          <span>Zero-polling control plane</span>
+          <a href="https://www.freef1.online/" target="_blank" rel="noopener noreferrer">Open FreeF1 ↗</a>
+        </div>
       </div>
     </div>
   </section>
@@ -78,7 +87,7 @@
           <div class="page-head-row">
             <div>
               <div class="eyebrow"><span class="swatch"></span>Race Control</div>
-              <h1>Site &amp; stream operations</h1>
+              <h1>Site &amp; stream <span>operations</span></h1>
               <p class="page-sub">Changes publish immediately to open FreeF1 tabs over SSE with zero background polling.</p>
               <p id="replicaDelivery" class="status-line" role="status" hidden></p>
             </div>
@@ -112,6 +121,11 @@
           </div>
         </div>
       </header>
+
+      <div class="wrap workspace-bar">
+        <span><span class="swatch"></span>Control room</span>
+        <span>Live configuration · on demand</span>
+      </div>
 
       <div class="wrap control-grid">
         <div class="control-col">
