@@ -57,17 +57,30 @@ function makeEntry(provider, name, url, lang, tag, extra = {}) {
   const hash = crypto.createHash('sha256').update(`${provider}:${url}`).digest('hex').slice(0, 16);
   return { id: `auto-${provider}-${hash}`, label: String(name).trim().slice(0, 80), provider, url, tab: otherLang(lang) ? 'other' : 'en', tag: String(tag || provider).slice(0, 40), ...extra };
 }
+// A player can be reused for two sessions. Keep each session's control identity
+// distinct instead of collapsing all of them onto the first event or the URL.
+function withSessionIdentity(entry, provider, url, session, start) {
+  if (!entry || !Number.isFinite(start)) return entry;
+  entry.id = `auto-${provider}-${crypto.createHash('sha256').update(`${provider}:${url}:${session}:${start}`).digest('hex').slice(0,16)}`;
+  return entry;
+}
 function parseWeelo(data, now) {
   const events = (Array.isArray(data?.events) ? data.events : []).filter(e => (e.series_key === 'f1' || /^formula\s*1$/i.test(e.series || '')) && Number(e.end) >= now - 3600);
   events.sort((a,b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || Number(a.start) - Number(b.start));
-  const event = events[0]; if (!event) return [];
-  return (Array.isArray(event.channels) ? event.channels : []).flatMap(c => {
-    if (!/^[A-Za-z0-9_-]{3,180}$/.test(String(c.stream || ''))) return [];
-    const name = String(c.name || '').trim();
-    const special = /data/i.test(name) ? 'data' : /tracker/i.test(name) ? 'feed' : /onboard|camera/i.test(name) || !/f1 tv|international|sky|world/i.test(name) ? 'onboard' : undefined;
-    const entry = makeEntry('weelo', name, `https://weellz.live/beta?stream=${encodeURIComponent(c.stream)}`, c.lang, event.live ? 'Weelo · Live' : 'Weelo · Upcoming', special ? { special } : {});
-    return entry ? [entry] : [];
-  });
+  const result=[];
+  for (const event of events) {
+    const session=String(event.session || event.type || 'Live event').trim().slice(0,120) || 'Live event';
+    const start=Number(event.start);
+    for (const c of Array.isArray(event.channels) ? event.channels : []) {
+      if (!/^[A-Za-z0-9_-]{3,180}$/.test(String(c.stream || ''))) continue;
+      const name = String(c.name || '').trim();
+      const special = /data/i.test(name) ? 'data' : /tracker/i.test(name) ? 'feed' : /onboard|camera/i.test(name) || !/f1 tv|international|sky|world/i.test(name) ? 'onboard' : undefined;
+      const url=`https://weellz.live/beta?stream=${encodeURIComponent(c.stream)}`;
+      const entry = makeEntry('weelo', name, url, c.lang, event.live ? 'Weelo · Live' : 'Weelo · Upcoming', {eventSession:session,eventStart:start,...(special ? { special } : {})});
+      if (entry) result.push(withSessionIdentity(entry,'weelo',url,session,start));
+    }
+  }
+  return result;
 }
 // RacingLap publishes direct players; keep them intact and constrain to known player routes.
 function racingLapPlayer(raw) {
@@ -83,19 +96,24 @@ function racingLapPlayer(raw) {
 function parseRacingLap(data, now) {
   if (!data || data.api !== 'racinglap' || data.version !== 1 || !Array.isArray(data.events)) throw Error('Invalid RacingLap catalogue');
   const types={fp1:'Practice 1',fp2:'Practice 2',fp3:'Practice 3',qualifying:'Qualifying',race:'Race',sprint:'Sprint',shootout:'Sprint Qualifying','sprint-qualifying':'Sprint Qualifying'};
-  const events=data.events.filter(e=>e?.series?.key==='f1' && ['live','upcoming'].includes(e.state) && types[e.type] && Number.isFinite(Date.parse(e.start)) && (!e.end || (Number.isFinite(Date.parse(e.end)) && Date.parse(e.end)>=now*1000-3600000)) && Array.isArray(e.channels));
+  const events=data.events.filter(e=>e?.series?.key==='f1' && ['live','upcoming'].includes(e.state) && Number.isFinite(Date.parse(e.start)) && (!e.end || (Number.isFinite(Date.parse(e.end)) && Date.parse(e.end)>=now*1000-3600000)) && Array.isArray(e.channels));
   events.sort((a,b)=>Number(b.state==='live')-Number(a.state==='live') || Date.parse(a.start)-Date.parse(b.start));
-  const event=events[0]; if (!event) return [];
   const result=[];
-  for (const c of event.channels) {
-    const name=String(c?.name || '').trim(); const url=racingLapPlayer(c?.embed);
-    if (!name || !url || isLowQuality(name)) continue;
-    const backups=(Array.isArray(c.backups)?c.backups:[]).map(racingLapPlayer).filter((v,i,a)=>v && v!==url && a.indexOf(v)===i).slice(0,5);
-    const special=/\bdata\b/i.test(name)?'data':/driver\s*tracker/i.test(name)?'feed':c.onboard===true?'onboard':undefined;
-    const entry=makeEntry('weelo',name,url,c.language,'RacingLap',{eventSession:types[event.type],eventStart:Date.parse(event.start),...(special?{special}:{}),...(backups.length?{backups}:{})});
-    if (entry) result.push(entry);
+  for (const event of events) {
+    // Special events such as FIA Awards can have no `type`; use their session name
+    // rather than dropping the entire event. Unknown session labels remain bounded.
+    const session=types[event.type] || String(event.session || event.type || 'Live event').trim().slice(0,120) || 'Live event';
+    const start=Date.parse(event.start), end=Date.parse(event.end);
+    for (const c of event.channels) {
+      const name=String(c?.name || '').trim(); const url=racingLapPlayer(c?.embed);
+      if (!name || !url || isLowQuality(name)) continue;
+      const backups=(Array.isArray(c.backups)?c.backups:[]).map(racingLapPlayer).filter((v,i,a)=>v && v!==url && a.indexOf(v)===i).slice(0,5);
+      const special=/\bdata\b/i.test(name)?'data':/driver\s*tracker/i.test(name)?'feed':c.onboard===true?'onboard':undefined;
+      const entry=makeEntry('weelo',name,url,c.language,'RacingLap',{eventSession:session,eventStart:start,eventLive:event.state==='live',...(Number.isFinite(end)?{eventEnd:end}:{}),...(special?{special}:{}),...(backups.length?{backups}:{})});
+      if (entry) result.push(withSessionIdentity(entry,'weelo',url,session,start));
+    }
   }
-  if (event.channels.length && !result.length) throw Error('No valid RacingLap players');
+  if (events.some(event=>event.channels.length) && !result.length) throw Error('No valid RacingLap players');
   return result;
 }
 function parsePpv(data, now) {

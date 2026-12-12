@@ -18,6 +18,21 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   assert.equal(parsedRacing[0].url,rlUrl);assert.deepEqual(parsedRacing[0].backups,[rlBackup]);assert.equal(parsedRacing[0].eventStart,now*1000);assert.equal(parsedRacing[0].eventSession,'Practice 1');
   assert.equal(parsedRacing[1].special,'feed');assert.equal(parsedRacing[2].special,'data');assert.equal(parsedRacing[3].special,'onboard');
   assert.deepEqual(parseRacingLap({api:'racinglap',version:1,events:[]},now),[]);
+  const multiRacing={api:'racinglap',version:1,events:[
+    {series:{key:'f1'},type:'',session:'FIA Awards 2026',state:'live',start:new Date(now*1000).toISOString(),end:new Date((now+100)*1000).toISOString(),channels:[{name:'International Feed',language:'en',embed:rlUrl}]},
+    {series:{key:'f1'},type:'fp2',session:'Practice 2',state:'upcoming',start:new Date((now+50)*1000).toISOString(),end:new Date((now+150)*1000).toISOString(),channels:[{name:'International Feed',language:'en',embed:rlUrl}]}
+  ]};
+  const multiParsed=parseRacingLap(multiRacing,now);
+  assert.equal(multiParsed.length,2,'every valid RacingLap event is retained');
+  assert.deepEqual(multiParsed.map(x=>x.eventSession),['FIA Awards 2026','Practice 2']);
+  assert.equal(multiParsed[0].url,multiParsed[1].url);
+  assert.notEqual(multiParsed[0].id,multiParsed[1].id,'a reused player keeps distinct session identities');
+  const legacyMulti=parseWeelo({events:[
+    {series_key:'f1',type:'fp1',start:now,end:now+100,live:true,channels:[{name:'International Feed',stream:'abcdef'}]},
+    {series_key:'f1',type:'fp2',start:now+50,end:now+150,live:true,channels:[{name:'International Feed',stream:'abcdef'}]}
+  ]},now);
+  assert.equal(legacyMulti.length,2,'the legacy fallback also retains every event');
+  assert.notEqual(legacyMulti[0].id,legacyMulti[1].id);
   assert.throws(()=>parseRacingLap({events:[]},now));
   let used=[];const raceResolver=createAutoResolver({clock:()=>now*1000,fetcher:async url=>{used.push(url);return {ok:true,text:async()=>JSON.stringify(url.includes('racinglap.net')?racing:{events:[],streams:[],channels:[]})}}});
   let listed=await raceResolver.list();assert.equal(used.length,12);assert(!used.some(x=>x.includes('weelo.live/players/events')));assert(listed.streams.some(x=>x.url===rlUrl));
