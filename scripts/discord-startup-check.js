@@ -61,6 +61,7 @@ assert.equal(dns.getDefaultResultOrder(), 'ipv4first');
   const logs = [];
   const instance = bot.start({
     token: '  trimmed-test-token\n',
+    retryDelayMs: 20,
     ownerId: '915483308522086460',
     guildId: '',
     siteUrl: 'https://www.freef1.online',
@@ -87,6 +88,7 @@ assert.equal(dns.getDefaultResultOrder(), 'ipv4first');
   const timeoutLogs = [];
   const timedOut = bot.start({
     token: 'hang-test-token',
+    retryDelayMs: 20,
     ownerId: '915483308522086460',
     guildId: '',
     siteUrl: 'https://www.freef1.online',

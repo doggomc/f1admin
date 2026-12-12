@@ -1438,6 +1438,7 @@ function start(deps) {
   let retryTimer = null;
   let loginAttempts = 0;
   const loginTimeoutMs = Number(deps.loginTimeoutMs) > 0 ? Number(deps.loginTimeoutMs) : 20000;
+  const retryDelayMs = Number(deps.retryDelayMs) > 0 ? Number(deps.retryDelayMs) : 2 * 60 * 60 * 1000;
   const clearLoginRetry = () => {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
@@ -1524,8 +1525,8 @@ function start(deps) {
       log('login failed:', error.message);
       if (stopped) return;
       clearLoginRetry();
-      const delay = Math.min(30000, attempt * 1000);
-      retryTimer = setTimeout(() => { void connect(); }, delay);
+      // Keep automatic recovery, but make a failed gateway attempt cost almost nothing.
+      retryTimer = setTimeout(() => { void connect(); }, retryDelayMs);
     } finally {
       clearTimeout(timeout);
     }
