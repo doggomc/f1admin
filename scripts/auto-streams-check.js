@@ -131,9 +131,9 @@ const { withAutoControlKeys, filterDisabledAutoStreams, createAutoResolver, pars
   const eventTime = new Date(now*1000).toISOString().slice(0,16);
   const eventDay = new Date(Date.parse(`${eventTime}-05:00`)).toISOString().slice(0,10).replace(/-/g,'');
   const wrap=url=>'https://bintv-sources.pages.dev/?id='+Buffer.from(url,'utf8').toString('base64url');
-  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://shoewiki.click/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://shoewiki.click/c89vxrvc-3616'},{name:'VIP',url:'https://shoewiki.click/x',vip:true},{name:'Fake',url:'https://evil.test/anything'}]}]},now*1000);
+  const binEventFeeds=parseBinTimEvents({events:[{name:'Etihad Airways Abu Dhabi Grand Prix - Free Practice 1',url:'abu-dhabi-f1-123',time:eventTime,streams:[{name:'Sky Sports F1',url:'https://prodigyliquise.ddns.net/f596f98r-6469'},{name:'Sky Sports F1 UHD',url:'https://prodigyliquise.ddns.net/c89vxrvc-3616'},{name:'VIP',url:'https://shoewiki.click/x',vip:true},{name:'Fake',url:'https://evil.test/anything'}]}]},now*1000);
   assert.deepEqual(binEventFeeds.map(x=>x.label),['Sky Sports F1 · FP1','Sky Sports F1 UHD · FP1']);
-  assert.deepEqual(binEventFeeds.map(x=>x.url),[wrap('https://shoewiki.click/bintv/f596f98r-6469'),wrap('https://shoewiki.click/bintv/c89vxrvc-3616')]);
+  assert.deepEqual(binEventFeeds.map(x=>x.url),[wrap('https://prodigyliquise.ddns.net/bintv/f596f98r-6469'),wrap('https://prodigyliquise.ddns.net/bintv/c89vxrvc-3616')]);
   assert(binEventFeeds.every(x=>x.provider==='bintv' && x.bintvEvent===true && x.eventSession.includes('Practice 1')));
   // Feed cards keep their .mpd sources; each plays through BinTV's own player page.
   const feedStart=new Date(now*1000+30*60000);

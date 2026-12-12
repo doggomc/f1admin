@@ -174,13 +174,17 @@ function parseStrmfreeSky(data) {
 function binTVPlayer(value) {
   try {
     const wrapper = new URL(String(value || ''));
+    if (wrapper.hostname === 'bintv-app.pages.dev') {
+      if (wrapper.protocol === 'https:' && !wrapper.username && !wrapper.password && !wrapper.port && !wrapper.search && !wrapper.hash && /^\/watch\/[a-z0-9-]+\/admin\/[a-z0-9-]+$/i.test(wrapper.pathname)) return wrapper.href;
+      return '';
+    }
     if (wrapper.protocol !== 'https:' || wrapper.hostname !== 'bintv-sources.pages.dev' || wrapper.username || wrapper.password || wrapper.port || wrapper.pathname !== '/' || wrapper.hash || [...wrapper.searchParams.keys()].some(k => k !== 'id') || wrapper.searchParams.getAll('id').length !== 1) return '';
     const id = wrapper.searchParams.get('id') || '';
     if (!/^[A-Za-z0-9_-]{1,240}$/.test(id)) return '';
     const decoded = Buffer.from(id, 'base64url').toString('utf8');
     if (Buffer.from(decoded, 'utf8').toString('base64url') !== id) return '';
     const player = new URL(decoded);
-    if (player.protocol !== 'https:' || !['ehgembxe.cfd', 'shoewiki.click'].includes(player.hostname) || player.port || player.username || player.password || player.search || player.hash || !/^\/bintv\/[a-z0-9-]{1,160}$/i.test(player.pathname)) return '';
+    if (player.protocol !== 'https:' || !['ehgembxe.cfd', 'shoewiki.click', 'prodigyliquise.ddns.net', 'bintv-app.pages.dev'].includes(player.hostname) || player.port || player.username || player.password || player.search || player.hash || !(/^(?:\/bintv\/[a-z0-9-]{1,160}|\/watch\/[a-z0-9-]+\/admin\/[a-z0-9-]+)$/i.test(player.pathname))) return '';
     return `https://bintv-sources.pages.dev/?id=${id}`;
   } catch { return ''; }
 }
@@ -192,8 +196,8 @@ function normalizeBinTVChannels(data) {
     Name: c?.name, Status:'live', Streams:(Array.isArray(c?.streams) ? c.streams : []).slice(0,30).flatMap(stream => {
       try {
         const u=new URL(String(stream?.url || ''));
-        if (u.protocol !== 'https:' || u.hostname !== 'shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) return [];
-        const encoded=Buffer.from(`https://shoewiki.click/bintv${u.pathname}`).toString('base64url');
+        if (u.protocol !== 'https:' || u.hostname !== 'prodigyliquise.ddns.net' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) return [];
+        const encoded=Buffer.from(`https://prodigyliquise.ddns.net/bintv${u.pathname}`).toString('base64url');
         return [{Name:stream.name, Iframe:`https://bintv-sources.pages.dev/?id=${encoded}`}];
       } catch { return []; }
     })
@@ -234,8 +238,8 @@ function bintvFeedPlayer(stream, title) {
 function bintvTimPlayer(url) {
   try {
     const u = new URL(String(url || ''));
-    if (u.protocol !== 'https:' || u.hostname !== 'shoewiki.click' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) return '';
-    return bintvWrap(`https://shoewiki.click/bintv${u.pathname}`);
+    if (u.protocol !== 'https:' || u.hostname !== 'prodigyliquise.ddns.net' || u.username || u.password || u.port || u.search || u.hash || !/^\/[a-z0-9-]{1,160}$/i.test(u.pathname)) return '';
+    return bintvWrap(`https://prodigyliquise.ddns.net/bintv${u.pathname}`);
   } catch { return ''; }
 }
 // Streaming-app sources such as FanCode are not TV channels and never carry the session.
