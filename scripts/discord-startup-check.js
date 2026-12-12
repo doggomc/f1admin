@@ -2,6 +2,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const dns = require('node:dns');
 const EventEmitter = require('node:events');
 const Module = require('node:module');
 const path = require('node:path');
@@ -54,6 +55,7 @@ Module._load = function (request, parent, isMain) {
 };
 const bot = require('../bot/discord-bot');
 Module._load = originalLoad;
+assert.equal(dns.getDefaultResultOrder(), 'ipv4first');
 
 (async () => {
   const logs = [];

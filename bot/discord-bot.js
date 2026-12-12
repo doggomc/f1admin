@@ -1,5 +1,10 @@
 'use strict';
 
+const dns = require('node:dns');
+// Dual-stack hosts can leave Node trying an unreachable IPv6 route first.
+// Keep Discord gateway and REST connections on IPv4; the public domain is irrelevant.
+dns.setDefaultResultOrder('ipv4first');
+
 /* ════════════════════════════════════════════════════════════════════
    FreeF1 Race Control — Discord companion bot (owner-operated)
    ════════════════════════════════════════════════════════════════════
