@@ -425,6 +425,11 @@ function start(deps) {
     log('DISCORD_OWNER_ID is not set — bot not starting');
     return { stop() {}, flush: () => Promise.resolve() };
   }
+  const token = String(deps.token || '').trim();
+  if (!token) {
+    log('DISCORD_BOT_TOKEN is empty after trimming — bot not starting');
+    return { stop() {}, flush: () => Promise.resolve() };
+  }
   const EMOJI_DIR = path.join(__dirname, '..', 'assets', 'emoji');
 
   /* ── durable store: file locally, Upstash in production ──
@@ -1424,9 +1429,19 @@ function start(deps) {
   /* ── lifecycle ── */
   let schedulerStarted = false; // ClientReady re-fires on gateway reconnects; start the loop once
   let tickTimer = null;
-  client.once(Events.ClientReady, async () => {
+  let stopped = false;
+  let retryTimer = null;
+  let loginAttempts = 0;
+  const clearLoginRetry = () => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
+
+  async function handleReady() {
+    loginAttempts = 0;
+    clearLoginRetry();
     log(`connected as ${client.user.tag}`);
-    const rest = new REST({ version: '10' }).setToken(deps.token);
+    const rest = new REST({ version: '10' }).setToken(token);
     await registerSlashCommands(rest, client.user.id, commands, log);
 
     for (const guild of client.guilds.cache.values()) {
@@ -1452,6 +1467,9 @@ function start(deps) {
       tick().catch(e => log('tick failed:', e.message));
     }
     await syncPresence(Date.now());
+  }
+  client.once(Events.ClientReady, () => {
+    void handleReady().catch(error => log('ready initialization failed:', error.message));
   });
 
   client.on(Events.InteractionCreate, i => { onInteraction(i).catch(e => log('interaction error:', e.message)); });
@@ -1474,8 +1492,26 @@ function start(deps) {
   client.on(Events.MessageReactionRemove, (r, u) => { handleReaction(r, u, false).catch(() => {}); });
 
   client.on(Events.Error, e => log('client error:', e.message));
+  client.on(Events.ShardError, (error, shardId) => log(`shard ${shardId} error:`, error.message));
+  client.on(Events.ShardDisconnect, (event, shardId) => log(`shard ${shardId} disconnected (${event?.code || 'unknown'}); Discord will reconnect`));
+  client.on(Events.ShardReconnecting, shardId => log(`shard ${shardId} reconnecting`));
+  client.on(Events.Warn, message => log('client warning:', message));
 
-  client.login(deps.token).catch(e => log('login failed:', e.message));
+  async function connect() {
+    if (stopped) return;
+    const attempt = ++loginAttempts;
+    log(attempt === 1 ? 'starting Discord gateway connection' : `retrying Discord gateway connection (attempt ${attempt})`);
+    try {
+      await client.login(token);
+    } catch (error) {
+      log('login failed:', error.message);
+      if (stopped) return;
+      clearLoginRetry();
+      const delay = Math.min(30000, attempt * 1000);
+      retryTimer = setTimeout(() => { void connect(); }, delay);
+    }
+  }
+  void connect();
 
   /* Handle for server.js: ticket API methods and graceful store flush. */
   return {
@@ -1489,6 +1525,8 @@ function start(deps) {
     deleteTicketChannel,
     flush: () => store.save(),
     stop: () => {
+      stopped = true;
+      clearLoginRetry();
       if (tickTimer) clearInterval(tickTimer);
       try { client.destroy(); } catch (_) {}
     },
